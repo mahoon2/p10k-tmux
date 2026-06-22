@@ -1,0 +1,117 @@
+#!/bin/sh
+
+set -eu
+
+tmux_opt() {
+  value=$(tmux show-options -gqv "$1" 2>/dev/null || true)
+  if [ -n "$value" ]; then
+    printf '%s' "$value"
+  else
+    printf '%s' "$2"
+  fi
+}
+
+strip_quotes() {
+  value=$1
+  case $value in
+    \"*\") value=${value#\"}; value=${value%\"} ;;
+    \'*\') value=${value#\'}; value=${value%\'} ;;
+  esac
+  printf '%s' "$value"
+}
+
+color_value() {
+  token=$1
+  case $token in
+    \#*|default|none) printf '%s' "$token"; return ;;
+  esac
+
+  colors=$(tmux_opt @p10k_tmux_colors "")
+  for pair in $colors; do
+    name=${pair%%=*}
+    value=${pair#*=}
+    if [ "$name" = "$token" ]; then
+      strip_quotes "$value"
+      return
+    fi
+  done
+
+  printf '%s' "$token"
+}
+
+module_option() {
+  module=$1
+  suffix=$2
+  default=$3
+  tmux_opt "@p10k_tmux_module_${module}_${suffix}" "$default"
+}
+
+plugin_dir=$(tmux_opt @p10k_tmux_plugin_dir "")
+status_bg=$(color_value "$(tmux_opt @p10k_tmux_status_bg mantle)")
+left_bg=$(color_value "$(tmux_opt @p10k_tmux_left_bg surface_0)")
+left_alt_bg=$(color_value "$(tmux_opt @p10k_tmux_left_alt_bg surface_1)")
+left_fg=$(color_value "$(tmux_opt @p10k_tmux_left_fg fg)")
+current_bg=$(color_value "$(tmux_opt @p10k_tmux_current_bg mauve)")
+current_fg=$(color_value "$(tmux_opt @p10k_tmux_current_fg crust)")
+message_fg=$(color_value "$(tmux_opt @p10k_tmux_message_fg teal)")
+message_bg=$(color_value "$(tmux_opt @p10k_tmux_message_bg overlay_0)")
+mode_bg=$(color_value "$(tmux_opt @p10k_tmux_mode_bg surface_0)")
+clock_color=$(color_value "$(tmux_opt @p10k_tmux_clock_color blue)")
+pane_border_color=$(color_value "$(tmux_opt @p10k_tmux_pane_border_color overlay_0)")
+pane_active_border_color=$(color_value "$(tmux_opt @p10k_tmux_pane_active_border_color lavender)")
+popup_bg=$(color_value "$(tmux_opt @p10k_tmux_popup_bg bg)")
+popup_border_color=$(color_value "$(tmux_opt @p10k_tmux_popup_border_color surface_1)")
+
+left_pad=$(tmux_opt @p10k_tmux_module_left_pad " ")
+right_pad=$(tmux_opt @p10k_tmux_module_right_pad " ")
+gap=$(tmux_opt @p10k_tmux_module_gap " ")
+modules=$(tmux_opt @p10k_tmux_modules_right "application cpu ram battery uptime")
+
+tmux set -gq @p10k_tmux_resolved_status_bg "$status_bg"
+tmux set -gq @p10k_tmux_resolved_left_bg "$left_bg"
+tmux set -gq @p10k_tmux_resolved_left_alt_bg "$left_alt_bg"
+tmux set -gq @p10k_tmux_resolved_left_fg "$left_fg"
+tmux set -gq @p10k_tmux_resolved_current_bg "$current_bg"
+tmux set -gq @p10k_tmux_resolved_current_fg "$current_fg"
+
+tmux set -g status-style "bg=$status_bg,fg=$left_fg"
+tmux set -g message-style "fg=$message_fg,bg=$message_bg,align=centre"
+tmux set -g message-command-style "fg=$message_fg,bg=$message_bg,align=centre"
+tmux set -g mode-style "bg=$mode_bg,bold"
+tmux set -g clock-mode-colour "$clock_color"
+tmux set -g pane-border-style "fg=$pane_border_color"
+tmux set -g pane-active-border-style "#{?pane_in_mode,fg=$pane_active_border_color,#{?pane_synchronized,fg=$current_bg,fg=$pane_active_border_color}}"
+
+if tmux -V | awk '{ split($2, v, /[.a-z-]/); exit !(v[1] > 3 || (v[1] == 3 && v[2] >= 4)) }'; then
+  tmux set -g popup-style "bg=$popup_bg,fg=$left_fg"
+  tmux set -g popup-border-style "fg=$popup_border_color"
+fi
+
+tmux set -g status-justify left
+tmux set -g status-left-length 140
+tmux set -g status-right-length 120
+tmux set -g window-status-separator ""
+tmux set -g status-interval 2
+tmux set -g status-left "#($plugin_dir/scripts/window-list)"
+tmux set -g window-status-format ""
+tmux set -g window-status-current-format ""
+
+tmux set-hook -g after-select-window "refresh-client -S"
+tmux set-hook -g window-linked "refresh-client -S"
+tmux set-hook -g window-renamed "refresh-client -S"
+tmux set-hook -g window-unlinked "refresh-client -S"
+
+right=""
+prev_bg=$status_bg
+for module in $modules; do
+  icon=$(module_option "$module" icon "")
+  text=$(module_option "$module" text "")
+  bg=$(color_value "$(module_option "$module" bg surface_0)")
+  fg=$(color_value "$(module_option "$module" fg crust)")
+
+  [ -n "$icon$text" ] || continue
+  right="${right}#[fg=${bg},bg=${prev_bg}]#[fg=${fg},bg=${bg}]${left_pad}${icon}${gap}${text}${right_pad}"
+  prev_bg=$bg
+done
+
+tmux set -g status-right "$right"

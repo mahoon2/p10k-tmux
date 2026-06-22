@@ -1,0 +1,87 @@
+#!/bin/sh
+
+set -eu
+
+tmux_opt() {
+  value=$(tmux show-options -gqv "$1" 2>/dev/null || true)
+  if [ -n "$value" ]; then
+    printf '%s' "$value"
+  else
+    printf '%s' "$2"
+  fi
+}
+
+status_bg=$(tmux_opt @p10k_tmux_resolved_status_bg "#181825")
+normal_bg=$(tmux_opt @p10k_tmux_resolved_left_bg "#313244")
+normal_alt_bg=$(tmux_opt @p10k_tmux_resolved_left_alt_bg "#45475a")
+normal_fg=$(tmux_opt @p10k_tmux_resolved_left_fg "#cdd6f4")
+current_bg=$(tmux_opt @p10k_tmux_resolved_current_bg "#cba6f7")
+current_fg=$(tmux_opt @p10k_tmux_resolved_current_fg "#11111b")
+max_name_len=$(tmux_opt @p10k_tmux_window_name_max_length "24")
+
+tmux list-windows -F "#{window_index}	#{window_name}	#{window_active}	#{window_flags}" |
+awk -F '\t' \
+  -v status_bg="$status_bg" \
+  -v normal_bg="$normal_bg" \
+  -v normal_alt_bg="$normal_alt_bg" \
+  -v normal_fg="$normal_fg" \
+  -v current_bg="$current_bg" \
+  -v current_fg="$current_fg" \
+  -v max_name_len="$max_name_len" '
+function segment_bg(active, pos) {
+  if (active == "1") return current_bg
+  if (pos % 2 == 0) return normal_alt_bg
+  return normal_bg
+}
+
+function segment_fg(active) {
+  if (active == "1") return current_fg
+  return normal_fg
+}
+
+function escape_text(value) {
+  gsub(/#/, "##", value)
+  return value
+}
+
+function truncate_text(value) {
+  if (max_name_len + 0 <= 0) return value
+  if (length(value) <= max_name_len) return value
+  if (max_name_len < 4) return substr(value, 1, max_name_len)
+  return substr(value, 1, max_name_len - 3) "..."
+}
+
+{
+  indexes[NR] = $1
+  names[NR] = $2
+  active[NR] = $3
+  flags[NR] = $4
+}
+
+END {
+  for (i = 1; i <= NR; i++) {
+    bg = segment_bg(active[i], i)
+    fg = segment_fg(active[i])
+    next_bg = (i < NR) ? segment_bg(active[i + 1], i + 1) : status_bg
+
+    flag_text = flags[i]
+    gsub(/[\*-]/, "", flag_text)
+    flag_text = escape_text(flag_text)
+    name = escape_text(truncate_text(names[i]))
+
+    if (active[i] == "1") {
+      style = "#[fg=" fg ",bg=" bg ",bold]"
+      separator = "#[fg=" bg ",bg=" next_bg ",nobold]"
+    } else {
+      style = "#[fg=" fg ",bg=" bg "]"
+      separator = "#[fg=" bg ",bg=" next_bg "]"
+    }
+
+    text = " " indexes[i] ": " name
+    if (flag_text != "") text = text " " flag_text
+    text = text " "
+
+    printf "%s%s%s", style, text, separator
+  }
+}
+'
