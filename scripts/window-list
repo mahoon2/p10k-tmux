@@ -17,7 +17,14 @@ normal_alt_bg=$(tmux_opt @p10k_tmux_resolved_left_alt_bg "#45475a")
 normal_fg=$(tmux_opt @p10k_tmux_resolved_left_fg "#cdd6f4")
 current_bg=$(tmux_opt @p10k_tmux_resolved_current_bg "#cba6f7")
 current_fg=$(tmux_opt @p10k_tmux_resolved_current_fg "#11111b")
+prefix_normal_bg=$(tmux_opt @p10k_tmux_resolved_prefix_normal_bg "$normal_bg")
+prefix_normal_fg=$(tmux_opt @p10k_tmux_resolved_prefix_normal_fg "$normal_fg")
+prefix_command_bg=$(tmux_opt @p10k_tmux_resolved_prefix_command_bg "#94e2d5")
+prefix_command_fg=$(tmux_opt @p10k_tmux_resolved_prefix_command_fg "#11111b")
+prefix_normal_text=$(tmux_opt @p10k_tmux_prefix_normal_text "N")
+prefix_command_text=$(tmux_opt @p10k_tmux_prefix_command_text "C")
 max_name_len=$(tmux_opt @p10k_tmux_window_name_max_length "24")
+client_prefix=${1:-0}
 
 tmux list-windows -F "#{window_index}	#{window_name}	#{window_active}	#{window_flags}" |
 awk -F '\t' \
@@ -27,6 +34,13 @@ awk -F '\t' \
   -v normal_fg="$normal_fg" \
   -v current_bg="$current_bg" \
   -v current_fg="$current_fg" \
+  -v prefix_normal_bg="$prefix_normal_bg" \
+  -v prefix_normal_fg="$prefix_normal_fg" \
+  -v prefix_command_bg="$prefix_command_bg" \
+  -v prefix_command_fg="$prefix_command_fg" \
+  -v prefix_normal_text="$prefix_normal_text" \
+  -v prefix_command_text="$prefix_command_text" \
+  -v client_prefix="$client_prefix" \
   -v max_name_len="$max_name_len" '
 function segment_bg(active, pos) {
   if (active == "1") return current_bg
@@ -59,6 +73,19 @@ function truncate_text(value) {
 }
 
 END {
+  if (client_prefix == "1") {
+    prefix_bg = prefix_command_bg
+    prefix_fg = prefix_command_fg
+    prefix_text = prefix_command_text
+  } else {
+    prefix_bg = prefix_normal_bg
+    prefix_fg = prefix_normal_fg
+    prefix_text = prefix_normal_text
+  }
+
+  next_bg = (NR > 0) ? segment_bg(active[1], 1) : status_bg
+  printf "#[fg=%s,bg=%s] %s #[fg=%s,bg=%s]", prefix_fg, prefix_bg, escape_text(prefix_text), prefix_bg, next_bg
+
   for (i = 1; i <= NR; i++) {
     bg = segment_bg(active[i], i)
     fg = segment_fg(active[i])

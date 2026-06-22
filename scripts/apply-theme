@@ -53,6 +53,10 @@ left_alt_bg=$(color_value "$(tmux_opt @p10k_tmux_left_alt_bg surface_1)")
 left_fg=$(color_value "$(tmux_opt @p10k_tmux_left_fg fg)")
 current_bg=$(color_value "$(tmux_opt @p10k_tmux_current_bg mauve)")
 current_fg=$(color_value "$(tmux_opt @p10k_tmux_current_fg crust)")
+prefix_normal_bg=$(color_value "$(tmux_opt @p10k_tmux_prefix_normal_bg overlay_0)")
+prefix_normal_fg=$(color_value "$(tmux_opt @p10k_tmux_prefix_normal_fg crust)")
+prefix_command_bg=$(color_value "$(tmux_opt @p10k_tmux_prefix_command_bg teal)")
+prefix_command_fg=$(color_value "$(tmux_opt @p10k_tmux_prefix_command_fg crust)")
 message_fg=$(color_value "$(tmux_opt @p10k_tmux_message_fg teal)")
 message_bg=$(color_value "$(tmux_opt @p10k_tmux_message_bg overlay_0)")
 mode_bg=$(color_value "$(tmux_opt @p10k_tmux_mode_bg surface_0)")
@@ -73,6 +77,10 @@ tmux set -gq @p10k_tmux_resolved_left_alt_bg "$left_alt_bg"
 tmux set -gq @p10k_tmux_resolved_left_fg "$left_fg"
 tmux set -gq @p10k_tmux_resolved_current_bg "$current_bg"
 tmux set -gq @p10k_tmux_resolved_current_fg "$current_fg"
+tmux set -gq @p10k_tmux_resolved_prefix_normal_bg "$prefix_normal_bg"
+tmux set -gq @p10k_tmux_resolved_prefix_normal_fg "$prefix_normal_fg"
+tmux set -gq @p10k_tmux_resolved_prefix_command_bg "$prefix_command_bg"
+tmux set -gq @p10k_tmux_resolved_prefix_command_fg "$prefix_command_fg"
 
 tmux set -g status-style "bg=$status_bg,fg=$left_fg"
 tmux set -g message-style "fg=$message_fg,bg=$message_bg,align=centre"
@@ -92,7 +100,7 @@ tmux set -g status-left-length 140
 tmux set -g status-right-length 120
 tmux set -g window-status-separator ""
 tmux set -g status-interval 2
-tmux set -g status-left "#($plugin_dir/scripts/window-list)"
+tmux set -g status-left "#($plugin_dir/scripts/window-list #{client_prefix})"
 tmux set -g window-status-format ""
 tmux set -g window-status-current-format ""
 

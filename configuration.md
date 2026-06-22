@@ -73,6 +73,10 @@ Semantic color options:
 | `@p10k_tmux_left_fg` | `fg` | Left inactive window foreground. |
 | `@p10k_tmux_current_bg` | `mauve` | Active window background. |
 | `@p10k_tmux_current_fg` | `crust` | Active window foreground. |
+| `@p10k_tmux_prefix_normal_bg` | `overlay_0` | Prefix indicator background before the prefix key is pressed. |
+| `@p10k_tmux_prefix_normal_fg` | `crust` | Prefix indicator foreground before the prefix key is pressed. |
+| `@p10k_tmux_prefix_command_bg` | `teal` | Prefix indicator background after the prefix key is pressed. |
+| `@p10k_tmux_prefix_command_fg` | `crust` | Prefix indicator foreground after the prefix key is pressed. |
 | `@p10k_tmux_message_fg` | `teal` | tmux message foreground. |
 | `@p10k_tmux_message_bg` | `overlay_0` | tmux message background. |
 | `@p10k_tmux_mode_bg` | `surface_0` | tmux copy-mode selection background. |
@@ -84,10 +88,11 @@ Semantic color options:
 
 ## Window List
 
-The left side is rendered by p10k-tmux. It shows tmux windows as connected
-segments with this content format:
+The left side is rendered by p10k-tmux. It starts with a prefix indicator, then
+shows tmux windows as connected segments with this content format:
 
 ```text
+<prefix_state>
 <window_index>: <window_name> <window_flags>
 ```
 
@@ -95,7 +100,17 @@ Configurable option:
 
 | Option | Default | Purpose |
 | --- | --- | --- |
+| `@p10k_tmux_prefix_normal_text` | `N` | Prefix indicator text before the prefix key is pressed. |
+| `@p10k_tmux_prefix_command_text` | `C` | Prefix indicator text after the prefix key is pressed. |
 | `@p10k_tmux_window_name_max_length` | `24` | Maximum displayed window name length. Set `0` to disable truncation. |
+
+Example: use Catppuccin Mocha palette names to adjust the command indicator.
+
+```tmux
+set -g @p10k_tmux_prefix_command_text "CMD"
+set -g @p10k_tmux_prefix_command_bg "teal"
+set -g @p10k_tmux_prefix_command_fg "crust"
+```
 
 The window renderer, separator glyph, active-window bold style, and alternating
 inactive backgrounds are implementation details in the current release.
