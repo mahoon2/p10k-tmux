@@ -48,7 +48,7 @@ set -ogq @p10k_tmux_module_ram_text "#{ram_percentage}"
 set -ogq @p10k_tmux_module_ram_bg "peach"
 set -ogq @p10k_tmux_module_ram_fg "crust"
 
-set -ogq @p10k_tmux_module_battery_icon "#{battery_icon}"
+set -ogq @p10k_tmux_module_battery_icon "󰁹"
 set -ogq @p10k_tmux_module_battery_text "#{battery_percentage}"
 set -ogq @p10k_tmux_module_battery_bg "lavender"
 set -ogq @p10k_tmux_module_battery_fg "crust"
