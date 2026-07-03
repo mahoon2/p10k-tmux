@@ -113,7 +113,7 @@ END {
     if (flag_text != "") text = text " " flag_text
     text = text " "
 
-    printf "%s%s%s", style, text, separator
+    printf "%s#[range=window|%s]%s#[norange]%s", style, indexes[i], text, separator
   }
 }
 '
