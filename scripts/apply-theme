@@ -100,7 +100,7 @@ tmux set -g status-left-length 140
 tmux set -g status-right-length 120
 tmux set -g window-status-separator ""
 tmux set -g status-interval 2
-tmux set -g status-left "#($plugin_dir/scripts/window-list #{client_prefix})"
+tmux set -g status-left "#($plugin_dir/scripts/window-list #{client_prefix} '#{session_id}')"
 tmux set -g window-status-format ""
 tmux set -g window-status-current-format ""
 

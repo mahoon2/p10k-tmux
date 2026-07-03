@@ -25,8 +25,13 @@ prefix_normal_text=$(tmux_opt @p10k_tmux_prefix_normal_text "N")
 prefix_command_text=$(tmux_opt @p10k_tmux_prefix_command_text "C")
 max_name_len=$(tmux_opt @p10k_tmux_window_name_max_length "24")
 client_prefix=${1:-0}
+target_session=${2:-}
 
-tmux list-windows -F "#{window_index}	#{window_name}	#{window_active}	#{window_flags}" |
+if [ -n "$target_session" ]; then
+  tmux list-windows -t "$target_session" -F "#{window_index}	#{window_name}	#{window_active}	#{window_flags}"
+else
+  tmux list-windows -F "#{window_index}	#{window_name}	#{window_active}	#{window_flags}"
+fi |
 awk -F '\t' \
   -v status_bg="$status_bg" \
   -v normal_bg="$normal_bg" \
