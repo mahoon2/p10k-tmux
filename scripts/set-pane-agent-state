@@ -1,0 +1,45 @@
+#!/bin/sh
+
+set -eu
+
+target_pane=${1:-}
+state=${2:-}
+start_pid=${3:-}
+
+case $state in
+  attention | idle | working) ;;
+  *) exit 64 ;;
+esac
+
+case $start_pid in
+  '' | *[!0-9]*) exit 64 ;;
+esac
+
+pane_pid=$(tmux display-message -p -t "$target_pane" "#{pane_pid}" 2>/dev/null) || exit 0
+agent_pid=$start_pid
+found=0
+
+while [ "$agent_pid" -gt 1 ]; do
+  if [ "$agent_pid" = "$pane_pid" ]; then
+    found=1
+    break
+  fi
+
+  parent_pid=$(ps -o ppid= -p "$agent_pid" 2>/dev/null | tr -d ' ')
+  case $parent_pid in
+    '' | *[!0-9]*) break ;;
+  esac
+
+  if [ "$parent_pid" = "$pane_pid" ]; then
+    found=1
+    break
+  fi
+  agent_pid=$parent_pid
+done
+
+if [ "$found" -ne 1 ]; then
+  agent_pid=$start_pid
+fi
+
+tmux set-option -p -t "$target_pane" @p10k_tmux_agent_state "$state"
+tmux set-option -p -t "$target_pane" @p10k_tmux_agent_pid "$agent_pid"
