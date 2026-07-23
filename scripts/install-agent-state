@@ -172,7 +172,7 @@ for my $spec (@specs) {
 print JSON::PP->new->utf8->pretty->canonical->encode($settings);
 PERL
 then
-  printf '%s\n' "install-agent-state: invalid JSON in $claude_path" >&2
+  printf '%s\n' "install-agent-state: invalid Claude Code settings in $claude_path" >&2
   exit 65
 fi
 mv "$work_dir/claude.updated" "$claude_work"

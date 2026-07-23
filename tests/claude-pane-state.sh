@@ -12,7 +12,7 @@ trap cleanup EXIT HUP INT TERM
 assert_title() {
   state=$1
   expected_title=$2
-  sequence=$(./scripts/claude-pane-state "$state" | jq -er '.terminalSequence')
+  sequence=$(./scripts/claude-pane-state "$state" | perl -MJSON::PP -ne 'print JSON::PP::decode_json($_)->{terminalSequence}')
   expected_sequence=$(printf '\033]2;%s\007' "$expected_title")
 
   if [ "$sequence" != "$expected_sequence" ]; then
