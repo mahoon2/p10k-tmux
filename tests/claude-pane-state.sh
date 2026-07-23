@@ -1,0 +1,67 @@
+#!/bin/sh
+
+set -eu
+
+socket="p10k-claude-pane-state-$$"
+
+cleanup() {
+  tmux -L "$socket" kill-server >/dev/null 2>&1 || true
+}
+trap cleanup EXIT HUP INT TERM
+
+assert_title() {
+  state=$1
+  expected_title=$2
+  sequence=$(./scripts/claude-pane-state "$state" | perl -MJSON::PP -ne 'print JSON::PP::decode_json($_)->{terminalSequence}')
+  expected_sequence=$(printf '\033]2;%s\007' "$expected_title")
+
+  if [ "$sequence" != "$expected_sequence" ]; then
+    printf 'expected %s to emit the %s pane title\n' "$state" "$expected_title" >&2
+    exit 1
+  fi
+}
+
+assert_title attention "Action Required"
+assert_title idle "✳ Claude ready"
+assert_title working "⠋ Claude working"
+
+if ./scripts/claude-pane-state invalid >/dev/null 2>&1; then
+  printf 'expected an invalid Claude pane state to fail\n' >&2
+  exit 1
+fi
+
+tmux -L "$socket" new-session -d -s alpha "sleep 30"
+first_pane=$(tmux -L "$socket" display-message -p -t alpha:1.1 "#{pane_id}")
+tmux -L "$socket" split-window -d -t alpha:1 "sleep 30"
+second_pane=$(tmux -L "$socket" display-message -p -t alpha:1.2 "#{pane_id}")
+socket_path=$(tmux -L "$socket" display-message -p "#{socket_path}")
+
+for state in working attention idle; do
+  TMUX="$socket_path,0,0" TMUX_PANE="$first_pane" \
+    ./scripts/claude-pane-state "$state" >/dev/null
+  actual_state=$(tmux -L "$socket" show-option -pqv -t "$first_pane" @p10k_tmux_agent_state)
+  if [ "$actual_state" != "$state" ]; then
+    printf 'expected %s to persist as pane-local Claude state\n' "$state" >&2
+    exit 1
+  fi
+
+  actual_pid=$(tmux -L "$socket" show-option -pqv -t "$first_pane" @p10k_tmux_agent_pid)
+  case $actual_pid in
+    '' | *[!0-9]*)
+      printf 'expected %s to persist a numeric Claude process ID\n' "$state" >&2
+      exit 1
+      ;;
+  esac
+done
+
+second_state=$(tmux -L "$socket" show-option -pqv -t "$second_pane" @p10k_tmux_agent_state)
+if [ -n "$second_state" ]; then
+  printf 'expected the untargeted pane to have no Claude state\n' >&2
+  exit 1
+fi
+
+second_pid=$(tmux -L "$socket" show-option -pqv -t "$second_pane" @p10k_tmux_agent_pid)
+if [ -n "$second_pid" ]; then
+  printf 'expected the untargeted pane to have no Claude process ID\n' >&2
+  exit 1
+fi

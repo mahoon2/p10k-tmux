@@ -1,0 +1,21 @@
+#!/bin/sh
+
+set -eu
+
+case ${1:-} in
+  attention) title="Action Required" ;;
+  idle) title="✳ Claude ready" ;;
+  working) title="⠋ Claude working" ;;
+  *)
+    printf '%s\n' "usage: claude-pane-state attention|idle|working" >&2
+    exit 64
+    ;;
+esac
+
+if [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ] && command -v tmux >/dev/null 2>&1; then
+  script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+  "$script_dir/set-pane-agent-state" "$TMUX_PANE" "$1" "$$" 2>/dev/null || true
+fi
+
+# Claude Code emits this allowlisted OSC 2 sequence through its own terminal.
+printf '{"terminalSequence":"\\u001b]2;%s\\u0007"}\n' "$title"

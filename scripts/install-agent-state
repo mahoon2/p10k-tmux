@@ -1,0 +1,310 @@
+#!/bin/sh
+
+set -eu
+umask 077
+
+if [ "${1:-}" = "--home" ] && [ -n "${2:-}" ] && [ "$#" -eq 2 ]; then
+  home_dir=$2
+elif [ "$#" -eq 0 ]; then
+  home_dir=${HOME:?}
+else
+  printf '%s\n' "usage: install-agent-state [--home directory]" >&2
+  exit 64
+fi
+
+if ! command -v perl >/dev/null 2>&1 ||
+  ! perl -MJSON::PP -e 1 >/dev/null 2>&1; then
+  printf '%s\n' \
+    "install-agent-state: Perl with the core JSON::PP module is required" >&2
+  exit 69
+fi
+
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+plugin_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+claude_helper="$plugin_dir/scripts/claude-pane-state"
+codex_helper="$plugin_dir/scripts/codex-turn-complete"
+tmux_path="$home_dir/.tmux.conf"
+claude_path="$home_dir/.claude/settings.json"
+codex_path="$home_dir/.codex/config.toml"
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/p10k-agent-state-install.XXXXXX")
+
+cleanup() {
+  rm -rf "$work_dir"
+}
+trap cleanup EXIT HUP INT TERM
+
+tmux_work="$work_dir/tmux.conf"
+claude_work="$work_dir/claude.json"
+codex_work="$work_dir/codex.toml"
+
+if [ ! -f "$tmux_path" ]; then
+  printf '%s\n' "install-agent-state: $tmux_path does not exist" >&2
+  exit 66
+fi
+cp "$tmux_path" "$tmux_work"
+
+if [ -f "$claude_path" ]; then
+  cp "$claude_path" "$claude_work"
+else
+  printf '%s\n' '{}' >"$claude_work"
+fi
+
+if [ -f "$codex_path" ]; then
+  cp "$codex_path" "$codex_work"
+else
+  : >"$codex_work"
+fi
+
+if ! grep -Eq \
+  "^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+@plugin[[:space:]]+['\"]mahoon2/p10k-tmux['\"]" \
+  "$tmux_work"; then
+  printf '%s\n' \
+    "install-agent-state: $tmux_path does not declare mahoon2/p10k-tmux" >&2
+  exit 65
+fi
+
+if ! grep -Eq \
+  "^[[:space:]]*(run|run-shell)[[:space:]]+.*[/]tpm/tpm" \
+  "$tmux_work"; then
+  printf '%s\n' \
+    "install-agent-state: $tmux_path does not initialize TPM" >&2
+  exit 65
+fi
+
+awk \
+  -v window_text='set -g @p10k_tmux_window_text "#{window_name}"' \
+  -v attention="set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired'" \
+  -v idle="set -g @p10k_tmux_window_idle_pattern '^✳'" \
+  -v working="set -g @p10k_tmux_window_working_pattern '^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]'" '
+  function print_block() {
+    print "# BEGIN p10k-tmux agent state"
+    print window_text
+    print attention
+    print idle
+    print working
+    print "# END p10k-tmux agent state"
+  }
+  /^# BEGIN p10k-tmux agent state$/ {
+    managed = 1
+    next
+  }
+  /^# END p10k-tmux agent state$/ {
+    managed = 0
+    next
+  }
+  managed {
+    next
+  }
+  /^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+@p10k_tmux_window_(text|attention_pattern|idle_pattern|working_pattern)[[:space:]]+/ {
+    next
+  }
+  !inserted && /^[[:space:]]*(run|run-shell)[[:space:]]+.*\/tpm\/tpm/ {
+    print_block()
+    inserted = 1
+  }
+  {
+    print
+  }
+  END {
+    if (managed || !inserted) {
+      exit 65
+    }
+  }
+' "$tmux_work" >"$work_dir/tmux.updated"
+mv "$work_dir/tmux.updated" "$tmux_work"
+
+if ! perl -MJSON::PP -0777 - "$claude_work" "$claude_helper" \
+  >"$work_dir/claude.updated" <<'PERL'
+use strict;
+use warnings;
+
+my ($path, $helper) = @ARGV;
+open my $input, "<:raw", $path or die "$path: $!\n";
+my $settings = decode_json(<$input>);
+close $input;
+
+die "Claude Code settings must contain a JSON object\n"
+  unless ref($settings) eq "HASH";
+
+$settings->{hooks} //= {};
+die "Claude Code hooks must be an object\n"
+  unless ref($settings->{hooks}) eq "HASH";
+
+my @specs = (
+  ["UserPromptSubmit", undef, "working"],
+  ["Stop", undef, "idle"],
+  ["Notification", "permission_prompt|elicitation_dialog", "attention"],
+);
+
+for my $spec (@specs) {
+  my ($event, $matcher, $state) = @$spec;
+  $settings->{hooks}{$event} //= [];
+  my $groups = $settings->{hooks}{$event};
+  die "Claude Code $event hooks must be an array\n"
+    unless ref($groups) eq "ARRAY";
+
+  my $command = "$helper $state";
+  my $updated = 0;
+  for my $group (@$groups) {
+    next unless ref($group) eq "HASH";
+    my $commands = $group->{hooks};
+    next unless ref($commands) eq "ARRAY";
+    for my $hook (@$commands) {
+      next unless ref($hook) eq "HASH";
+      next unless defined($hook->{command});
+      if ($hook->{command} =~ m{(?:^|/)claude-pane-state\s+\Q$state\E\s*$}) {
+        $hook->{type} = "command";
+        $hook->{command} = $command;
+        $group->{matcher} = $matcher if defined($matcher);
+        $updated = 1;
+      }
+    }
+  }
+
+  next if $updated;
+  my $group = {
+    hooks => [{type => "command", command => $command}],
+  };
+  $group->{matcher} = $matcher if defined($matcher);
+  push @$groups, $group;
+}
+
+print JSON::PP->new->utf8->pretty->canonical->encode($settings);
+PERL
+then
+  printf '%s\n' "install-agent-state: invalid Claude Code settings in $claude_path" >&2
+  exit 65
+fi
+mv "$work_dir/claude.updated" "$claude_work"
+
+toml_quote() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+codex_helper_quoted=$(toml_quote "$codex_helper")
+
+notify_count=$(grep -Ec '^[[:space:]]*notify[[:space:]]*=' "$codex_work" || :)
+if [ "$notify_count" -gt 1 ]; then
+  printf '%s\n' "install-agent-state: Codex config has multiple notify settings" >&2
+  exit 65
+fi
+
+if [ "$notify_count" -eq 1 ]; then
+  if ! grep -Eq \
+    '^[[:space:]]*notify[[:space:]]*=[[:space:]]*\[' "$codex_work"; then
+    printf '%s\n' "install-agent-state: Codex notify must be an array" >&2
+    exit 65
+  fi
+
+  awk -v helper="$codex_helper_quoted" '
+    function bracket_count(value, character, copy) {
+      copy = value
+      return gsub(character, "", copy)
+    }
+    function emit(block, inner, suffix, close_at, quoted) {
+      quoted = "\"" helper "\""
+      if (index(block, quoted) > 0) {
+        print block
+        return
+      }
+      if (block ~ /codex-turn-complete/) {
+        sub(/"\/[^"]*\/codex-turn-complete"/, quoted, block)
+        print block
+        return
+      }
+
+      inner = block
+      sub(/^[^[]*\[/, "", inner)
+      close_at = match(inner, /][^]]*$/)
+      suffix = substr(inner, close_at + 1)
+      inner = substr(inner, 1, close_at - 1)
+      sub(/^[[:space:]]+/, "", inner)
+      sub(/[[:space:]]+$/, "", inner)
+
+      print "notify = ["
+      print "  " quoted ","
+      print "  \"--chain\","
+      if (inner != "") {
+        print inner
+      }
+      print "]" suffix
+    }
+    /^[[:space:]]*notify[[:space:]]*=/ && !seen {
+      seen = 1
+      collecting = 1
+      block = $0
+      depth = bracket_count($0, "\\[") - bracket_count($0, "\\]")
+      if (depth == 0) {
+        emit(block)
+        collecting = 0
+      }
+      next
+    }
+    collecting {
+      block = block ORS $0
+      depth += bracket_count($0, "\\[") - bracket_count($0, "\\]")
+      if (depth == 0) {
+        emit(block)
+        collecting = 0
+      }
+      next
+    }
+    {
+      print
+    }
+    END {
+      if (collecting) {
+        exit 65
+      }
+    }
+  ' "$codex_work" >"$work_dir/codex.updated"
+else
+  awk -v helper="$codex_helper_quoted" '
+    !inserted && /^[[:space:]]*\[[^[]/ {
+      print "notify = ["
+      print "  \"" helper "\","
+      print "]"
+      print ""
+      inserted = 1
+    }
+    {
+      print
+    }
+    END {
+      if (!inserted) {
+        if (NR > 0) {
+          print ""
+        }
+        print "notify = ["
+        print "  \"" helper "\","
+        print "]"
+      }
+    }
+  ' "$codex_work" >"$work_dir/codex.updated"
+fi
+mv "$work_dir/codex.updated" "$codex_work"
+
+changed=""
+install_config() {
+  source_path=$1
+  target_path=$2
+  target_dir=$(dirname -- "$target_path")
+  mkdir -p "$target_dir"
+  if [ ! -f "$target_path" ] || ! cmp -s "$source_path" "$target_path"; then
+    cp "$source_path" "$target_path"
+    changed="${changed}${target_path}
+"
+  fi
+}
+
+install_config "$tmux_work" "$tmux_path"
+install_config "$claude_work" "$claude_path"
+install_config "$codex_work" "$codex_path"
+
+if [ -n "$changed" ]; then
+  printf '%s\n' "Updated:"
+  printf '%s' "$changed" | sed 's/^/  /'
+else
+  printf '%s\n' "Agent-state integration is already configured."
+fi
+printf '%s\n' "Reload tmux, then restart Claude Code and Codex inside tmux."

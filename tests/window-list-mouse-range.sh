@@ -11,6 +11,10 @@ trap cleanup EXIT HUP INT TERM
 
 tmux -L "$socket" new-session -d -s alpha -n A0
 tmux -L "$socket" new-window -t alpha -n A1
+tmux -L "$socket" set-option -g @p10k_tmux_window_text "#{window_name}"
+tmux -L "$socket" set-option -g @p10k_tmux_window_attention_pattern ""
+tmux -L "$socket" set-option -g @p10k_tmux_window_idle_pattern ""
+tmux -L "$socket" set-option -g @p10k_tmux_window_working_pattern ""
 socket_path=$(tmux -L "$socket" display-message -p "#{socket_path}")
 
 rendered=$(TMUX="$socket_path,0,0" ./scripts/window-list 0 alpha)

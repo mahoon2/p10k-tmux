@@ -23,14 +23,39 @@ prefix_command_bg=$(tmux_opt @p10k_tmux_resolved_prefix_command_bg "#94e2d5")
 prefix_command_fg=$(tmux_opt @p10k_tmux_resolved_prefix_command_fg "#11111b")
 prefix_normal_text=$(tmux_opt @p10k_tmux_prefix_normal_text "N")
 prefix_command_text=$(tmux_opt @p10k_tmux_prefix_command_text "C")
+window_text=$(tmux_opt @p10k_tmux_window_text "#{window_name}")
+attention_pattern=$(tmux_opt @p10k_tmux_window_attention_pattern "")
+idle_pattern=$(tmux_opt @p10k_tmux_window_idle_pattern "")
+working_pattern=$(tmux_opt @p10k_tmux_window_working_pattern "")
 max_name_len=$(tmux_opt @p10k_tmux_window_name_max_length "24")
 client_prefix=${1:-0}
 target_session=${2:-}
 
-if [ -n "$target_session" ]; then
-  tmux list-windows -t "$target_session" -F "#{window_index}	#{window_name}	#{window_active}	#{window_flags}"
+if [ -n "$attention_pattern" ]; then
+  attention_format="#{m/r:${attention_pattern},#{pane_title}}"
 else
-  tmux list-windows -F "#{window_index}	#{window_name}	#{window_active}	#{window_flags}"
+  attention_format="0"
+fi
+
+if [ -n "$idle_pattern" ]; then
+  idle_format="#{m/r:${idle_pattern},#{pane_title}}"
+else
+  idle_format="0"
+fi
+
+if [ -n "$working_pattern" ]; then
+  working_format="#{m/r:${working_pattern},#{pane_title}}"
+else
+  working_format="0"
+fi
+
+animation_tick=$(date +%s)
+window_format="#{window_index}	${window_text}	${attention_format}	${idle_format}	${working_format}	#{@p10k_tmux_agent_state}	#{@p10k_tmux_agent_pid}	#{window_active}	#{window_flags}"
+
+if [ -n "$target_session" ]; then
+  tmux list-windows -t "$target_session" -F "$window_format"
+else
+  tmux list-windows -F "$window_format"
 fi |
 awk -F '\t' \
   -v status_bg="$status_bg" \
@@ -46,6 +71,7 @@ awk -F '\t' \
   -v prefix_normal_text="$prefix_normal_text" \
   -v prefix_command_text="$prefix_command_text" \
   -v client_prefix="$client_prefix" \
+  -v animation_tick="$animation_tick" \
   -v max_name_len="$max_name_len" '
 function segment_bg(active, pos) {
   if (active == "1") return current_bg
@@ -73,11 +99,32 @@ function truncate_text(value) {
 {
   indexes[NR] = $1
   names[NR] = $2
-  active[NR] = $3
-  flags[NR] = $4
+  attention[NR] = $3
+  idle[NR] = $4
+  working[NR] = $5
+  agent_state[NR] = $6
+  agent_pid[NR] = $7
+  active[NR] = $8
+  flags[NR] = $9
+
+  if (agent_state[NR] != "" &&
+      (agent_pid[NR] !~ /^[0-9]+$/ ||
+       system("kill -0 " agent_pid[NR] " 2>/dev/null") != 0)) {
+    agent_state[NR] = ""
+    attention[NR] = "0"
+    idle[NR] = "0"
+    working[NR] = "0"
+  }
 }
 
 END {
+  attention_frame = (animation_tick % 2 == 0) ? "[.]" : "[!]"
+  working_frames[0] = "[\\]"
+  working_frames[1] = "[|]"
+  working_frames[2] = "[/]"
+  working_frames[3] = "[-]"
+  working_frame = working_frames[animation_tick % 4]
+
   if (client_prefix == "1") {
     prefix_bg = prefix_command_bg
     prefix_fg = prefix_command_fg
@@ -100,6 +147,12 @@ END {
     gsub(/[\*-]/, "", flag_text)
     flag_text = escape_text(flag_text)
     name = escape_text(truncate_text(names[i]))
+    if (attention[i] == "1") name = name " " attention_frame
+    else if (agent_state[i] == "attention") name = name " " attention_frame
+    else if (working[i] == "1") name = name " " working_frame
+    else if (agent_state[i] == "working") name = name " " working_frame
+    else if (agent_state[i] == "idle") name = name " [○]"
+    else if (idle[i] == "1") name = name " [○]"
 
     if (active[i] == "1") {
       style = "#[fg=" fg ",bg=" bg ",bold]"

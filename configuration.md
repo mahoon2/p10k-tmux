@@ -93,7 +93,7 @@ shows tmux windows as connected segments with this content format:
 
 ```text
 <prefix_state>
-<window_index>: <window_name> <window_flags>
+<window_index>: <window_text> <window_flags>
 ```
 
 Configurable option:
@@ -102,7 +102,129 @@ Configurable option:
 | --- | --- | --- |
 | `@p10k_tmux_prefix_normal_text` | `N` | Prefix indicator text before the prefix key is pressed. |
 | `@p10k_tmux_prefix_command_text` | `C` | Prefix indicator text after the prefix key is pressed. |
-| `@p10k_tmux_window_name_max_length` | `24` | Maximum displayed window name length. Set `0` to disable truncation. |
+| `@p10k_tmux_window_text` | `#{window_name}` | tmux format used for each window label. |
+| `@p10k_tmux_window_attention_pattern` | empty | Active-pane title regex for a required user decision. |
+| `@p10k_tmux_window_idle_pattern` | empty | Active-pane title regex for an idle, prompt-ready agent. |
+| `@p10k_tmux_window_working_pattern` | empty | Active-pane title regex for a working agent. |
+| `@p10k_tmux_window_name_max_length` | `24` | Maximum displayed window label length. Set `0` to disable truncation. |
+
+State patterns preserve the stable tmux window name while adding a badge.
+Attention alternates between `[.]` and `[!]`, idle displays `[○]`, and working
+cycles through `[\]`, `[|]`, `[/]`, and `[-]` on the one-second status refresh.
+The bundled Claude Code and Codex helpers also persist the current state in the
+pane-local `@p10k_tmux_agent_state` option. They bind it to the agent process
+using `@p10k_tmux_agent_pid`. This state survives application title changes,
+cannot leak into another pane or session, and disappears from the renderer as
+soon as the agent process exits after commands such as `/quit`. A stale matching
+pane title is suppressed at the same time.
+
+A live attention title has the highest priority, followed by stored attention,
+a live working title, stored working, stored idle, and a live idle title. This
+keeps an explicit decision visible if an application replaces its title with a
+working spinner, while still letting current Codex activity replace a
+previously stored idle state immediately.
+
+```tmux
+set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired'
+set -g @p10k_tmux_window_idle_pattern '^✳'
+set -g @p10k_tmux_window_working_pattern '^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]'
+```
+
+The renderer expands this format inside a session-targeted `list-windows`
+query. Keeping that expansion session-scoped prevents one attached client's
+window labels from appearing in another client's status line.
+
+To use the active pane title as the window label instead of the stable window
+name, opt in explicitly:
+
+```tmux
+set -g @p10k_tmux_window_text "#{pane_title}"
+```
+
+### Claude Code State Titles
+
+Claude Code hooks can emit supported terminal title sequences through Claude's
+own terminal output path. Configure these user-level hooks in
+`~/.claude/settings.json` to make prompt submission, ordinary completion, and
+explicit decisions unambiguous:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/p10k-tmux/scripts/claude-pane-state working"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/p10k-tmux/scripts/claude-pane-state idle"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/p10k-tmux/scripts/claude-pane-state attention"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+The helper stores the state on `TMUX_PANE` and returns an OSC 2 sequence using
+Claude Code's `terminalSequence` JSON field. Both updates are scoped to the
+pane where that Claude process is running. The pane-local state remains valid
+even if Claude later replaces the terminal title.
+
+### Codex Turn Completion
+
+Codex sets action-required and working terminal titles, but a normally
+completed turn can return to a prompt-ready title without an idle marker. The
+included notifier bridge records that completion as pane-local idle state and
+also sets the same `✳` pane-title signal used by Claude Code.
+
+Configure the bridge in the user-level `~/.codex/config.toml`. Codex appends its
+notification JSON as the final argument:
+
+```toml
+notify = [
+  "/absolute/path/to/p10k-tmux/scripts/codex-turn-complete",
+]
+```
+
+If another completion notifier is already configured, preserve it with
+`--chain`. All remaining configured arguments, including Codex's appended JSON,
+are passed to the downstream command unchanged:
+
+```toml
+notify = [
+  "/absolute/path/to/p10k-tmux/scripts/codex-turn-complete",
+  "--chain",
+  "/absolute/path/to/existing-notifier",
+  "turn-ended",
+]
+```
+
+Inside tmux, the bridge uses `TMUX_PANE` to update only the Codex pane after a
+turn completes. It performs the state and title updates synchronously before
+running the downstream notifier. Outside tmux, it skips those updates while
+still running the downstream notifier. Codex's next live attention or working
+title takes priority over the stored idle state.
 
 Example: use Catppuccin Mocha palette names to adjust the command indicator.
 
@@ -194,7 +316,7 @@ them as implementation details rather than supported configuration.
 - `window-status-separator` is set to an empty string.
 - `status-left-length` is set to `140`.
 - `status-right-length` is set to `120`.
-- `status-interval` is set to `2`.
+- `status-interval` is set to `1`.
 - Window refresh hooks are installed for window selection, linking, unlinking,
   and renaming.
 - `@p10k_tmux_resolved_*` options are internal outputs used by
