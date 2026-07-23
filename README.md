@@ -37,6 +37,31 @@ run '~/.tmux/plugins/tpm/tpm'
 The default configuration is usable as-is. If you want to change colors, module
 order, module content, or layout spacing, see [configuration.md](configuration.md).
 
+### Agent state indicators
+
+To show Claude Code and Codex attention, working, and idle states beside stable
+tmux window names, run the installer from the TPM checkout:
+
+```sh
+~/.tmux/plugins/p10k-tmux/scripts/install-agent-state
+```
+
+The installer updates `~/.tmux.conf`, merges the required hooks into
+`~/.claude/settings.json`, and configures `~/.codex/config.toml`. Existing
+Claude Code hooks are preserved. If Codex already has a completion notifier,
+the installer keeps it through the notifier bridge's `--chain` option. Running
+the installer again is safe. The shell installer works on macOS and Linux,
+including Ubuntu, using Perl's core `JSON::PP` module for JSON merging.
+
+Reload tmux after installation, then restart Claude Code and Codex inside tmux:
+
+```sh
+tmux source-file ~/.tmux.conf
+```
+
+See [configuration.md](configuration.md#window-list) for the generated options,
+state precedence, and manual configuration examples.
+
 ## License
 
 [MIT](LICENSE)
