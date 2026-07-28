@@ -51,4 +51,6 @@ tmux set-option -p -t "$target_pane" @p10k_tmux_agent_state "$state"
 tmux set-option -p -t "$target_pane" @p10k_tmux_agent_pid "$agent_pid"
 if [ -n "$agent_name" ]; then
   tmux set-option -p -t "$target_pane" @p10k_tmux_agent_name "$agent_name"
+else
+  tmux set-option -pu -t "$target_pane" @p10k_tmux_agent_name
 fi

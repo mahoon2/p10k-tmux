@@ -32,12 +32,12 @@ if [ "$git_title" != "[!] Codex | repository | feat/title-test" ]; then
   exit 1
 fi
 
-if ./scripts/agent-terminal-title Other idle >/dev/null 2>&1; then
+if "$repo_dir/scripts/agent-terminal-title" Other idle >/dev/null 2>&1; then
   printf 'expected an unsupported agent to fail\n' >&2
   exit 1
 fi
 
-if ./scripts/agent-terminal-title Claude other >/dev/null 2>&1; then
+if "$repo_dir/scripts/agent-terminal-title" Claude other >/dev/null 2>&1; then
   printf 'expected an unsupported state to fail\n' >&2
   exit 1
 fi
