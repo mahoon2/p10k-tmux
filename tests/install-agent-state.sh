@@ -69,7 +69,7 @@ grep -F '/scripts/codex-turn-complete",' "$temp_dir/.codex/config.toml" >/dev/nu
 grep -F '"--chain",' "$temp_dir/.codex/config.toml" >/dev/null
 grep -F '"/existing/notifier", "turn-ended"' "$temp_dir/.codex/config.toml" >/dev/null
 grep -F 'model = "gpt-test"' "$temp_dir/.codex/config.toml" >/dev/null
-grep -F 'terminal_title = ["spinner", "project"]' "$temp_dir/.codex/config.toml" >/dev/null
+grep -F 'terminal_title = ["spinner", "app-name", "project", "git-branch"]' "$temp_dir/.codex/config.toml" >/dev/null
 
 block_line=$(grep -n '^# BEGIN p10k-tmux agent state$' "$temp_dir/.tmux.conf" | cut -d: -f1)
 tpm_line=$(grep -n "tmux/plugins/tpm/tpm" "$temp_dir/.tmux.conf" | cut -d: -f1)
@@ -82,6 +82,13 @@ if [ "$(grep -c '@p10k_tmux_window_idle_pattern' "$temp_dir/.tmux.conf")" -ne 1 
   printf 'expected the installer to replace existing tmux state options\n' >&2
   exit 1
 fi
+
+grep -F 'set -g set-titles on' "$temp_dir/.tmux.conf" >/dev/null
+grep -F 'set -g set-titles-string "#{pane_title}"' "$temp_dir/.tmux.conf" >/dev/null
+grep -F "set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired|^[[]![]] (Claude|Codex)'" \
+  "$temp_dir/.tmux.conf" >/dev/null
+grep -F "set -g @p10k_tmux_window_idle_pattern '^[[]○[]] (Claude|Codex)'" \
+  "$temp_dir/.tmux.conf" >/dev/null
 
 cp "$temp_dir/.tmux.conf" "$temp_dir/tmux.before"
 cp "$temp_dir/.claude/settings.json" "$temp_dir/claude.before"
@@ -106,3 +113,36 @@ if [ "$(cat "$invalid_home/.claude/settings.json")" != "{}" ]; then
   printf 'expected failed validation not to modify Claude settings\n' >&2
   exit 1
 fi
+
+no_tui_home="$temp_dir/no-tui"
+mkdir -p "$no_tui_home/.claude" "$no_tui_home/.codex"
+printf '%s\n' \
+  "set -g @plugin 'mahoon2/p10k-tmux'" \
+  "run '~/.tmux/plugins/tpm/tpm'" >"$no_tui_home/.tmux.conf"
+printf '%s\n' '{}' >"$no_tui_home/.claude/settings.json"
+printf '%s\n' 'model = "gpt-test"' >"$no_tui_home/.codex/config.toml"
+
+./scripts/install-agent-state --home "$no_tui_home" >/dev/null
+grep -F '[tui]' "$no_tui_home/.codex/config.toml" >/dev/null
+grep -F 'terminal_title = ["spinner", "app-name", "project", "git-branch"]' \
+  "$no_tui_home/.codex/config.toml" >/dev/null
+
+multiline_home="$temp_dir/multiline"
+mkdir -p "$multiline_home/.claude" "$multiline_home/.codex"
+printf '%s\n' \
+  "set -g @plugin 'mahoon2/p10k-tmux'" \
+  "run '~/.tmux/plugins/tpm/tpm'" >"$multiline_home/.tmux.conf"
+printf '%s\n' '{}' >"$multiline_home/.claude/settings.json"
+printf '%s\n' \
+  '[tui]' \
+  'terminal_title = [' \
+  '  "spinner",' \
+  '  "project",' \
+  ']' >"$multiline_home/.codex/config.toml"
+cp "$multiline_home/.codex/config.toml" "$multiline_home/codex.before"
+
+if ./scripts/install-agent-state --home "$multiline_home" >/dev/null 2>&1; then
+  printf 'expected a multiline terminal title to require manual cleanup\n' >&2
+  exit 1
+fi
+cmp "$multiline_home/codex.before" "$multiline_home/.codex/config.toml"

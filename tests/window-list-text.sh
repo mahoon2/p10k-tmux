@@ -63,12 +63,27 @@ if [ "$current_frame" = "$initial_frame" ] || [ "$current_frame" = "missing" ]; 
   exit 1
 fi
 
-tmux -L "$socket" select-pane -t alpha:1.1 -T "✳ Claude ready"
+tmux -L "$socket" set-option -g @p10k_tmux_window_attention_pattern \
+  'Action [Rr]equired|^[[]![]] (Claude|Codex)'
+tmux -L "$socket" set-option -g @p10k_tmux_window_idle_pattern \
+  '^[[]○[]] (Claude|Codex)'
+tmux -L "$socket" select-pane -t alpha:1.1 -T "[!] Claude | project | main"
+rendered=$(TMUX="$socket_path,0,0" ./scripts/window-list 0 alpha)
+case $rendered in
+  *"1: Static name [.]"* | *"1: Static name [!]"*) ;;
+  *)
+    printf 'expected unified agent titles to add an attention marker\n' >&2
+    printf '%s\n' "$rendered" >&2
+    exit 1
+    ;;
+esac
+
+tmux -L "$socket" select-pane -t alpha:1.1 -T "[○] Claude | project | main"
 rendered=$(TMUX="$socket_path,0,0" ./scripts/window-list 0 alpha)
 case $rendered in
   *"1: Static name [○]"*) ;;
   *)
-    printf 'expected ready titles to add a static idle marker\n' >&2
+    printf 'expected unified ready titles to add a static idle marker\n' >&2
     printf '%s\n' "$rendered" >&2
     exit 1
     ;;
