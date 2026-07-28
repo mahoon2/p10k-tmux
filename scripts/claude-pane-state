@@ -14,7 +14,9 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 title=$("$script_dir/agent-terminal-title" Claude "$state")
 
 if [ -n "${TMUX:-}" ] && [ -n "${TMUX_PANE:-}" ] && command -v tmux >/dev/null 2>&1; then
-  "$script_dir/set-pane-agent-state" "$TMUX_PANE" "$state" "$$" 2>/dev/null || true
+  "$script_dir/set-pane-agent-state" \
+    "$TMUX_PANE" "$state" "$$" claude 2>/dev/null || true
+  tmux select-pane -t "$TMUX_PANE" -T "$title" 2>/dev/null || true
 fi
 
 # Claude Code emits this allowlisted OSC 2 sequence through its own terminal.

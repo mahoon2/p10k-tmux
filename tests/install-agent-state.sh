@@ -15,6 +15,7 @@ printf '%s\n' \
   "set -g @plugin 'tmux-plugins/tpm'" \
   "set -g @plugin 'mahoon2/p10k-tmux'" \
   "set -g @p10k_tmux_window_idle_pattern 'old'" \
+  "set -g @p10k_tmux_agent_command_pattern 'old'" \
   "run '~/.tmux/plugins/tpm/tpm'" >"$temp_dir/.tmux.conf"
 
 printf '%s\n' \
@@ -92,7 +93,14 @@ if [ "$(grep -c '@p10k_tmux_window_idle_pattern' "$temp_dir/.tmux.conf")" -ne 1 
 fi
 
 grep -F 'set -g set-titles on' "$temp_dir/.tmux.conf" >/dev/null
-grep -F 'set -g set-titles-string "#{pane_title}"' "$temp_dir/.tmux.conf" >/dev/null
+grep -F 'set -g @p10k_tmux_terminal_title_fallback "#{host_short}: #{b:pane_current_path}"' \
+  "$temp_dir/.tmux.conf" >/dev/null
+grep -F 'set -g set-titles-string "#(#{@p10k_tmux_plugin_dir}/scripts/pane-terminal-title #{pane_id})"' \
+  "$temp_dir/.tmux.conf" >/dev/null
+if grep -F '@p10k_tmux_agent_command_pattern' "$temp_dir/.tmux.conf" >/dev/null; then
+  printf 'expected the installer to remove the obsolete command-name guard\n' >&2
+  exit 1
+fi
 grep -F "set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired|^[[]![]] (Claude|Codex)'" \
   "$temp_dir/.tmux.conf" >/dev/null
 grep -F "set -g @p10k_tmux_window_idle_pattern '^[[]○[]] (Claude|Codex)'" \

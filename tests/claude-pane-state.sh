@@ -59,6 +59,21 @@ for state in working attention idle; do
     exit 1
   fi
 
+  actual_name=$(tmux -L "$socket" show-option -pqv -t "$first_pane" \
+    @p10k_tmux_agent_name)
+  if [ "$actual_name" != "claude" ]; then
+    printf 'expected %s to persist the Claude display name\n' "$state" >&2
+    exit 1
+  fi
+
+  expected_title=$("$repo_dir/scripts/agent-terminal-title" Claude "$state")
+  actual_title=$(tmux -L "$socket" display-message -p -t "$first_pane" \
+    "#{pane_title}")
+  if [ "$actual_title" != "$expected_title" ]; then
+    printf 'expected %s to set the targeted Claude pane title\n' "$state" >&2
+    exit 1
+  fi
+
   actual_pid=$(tmux -L "$socket" show-option -pqv -t "$first_pane" @p10k_tmux_agent_pid)
   case $actual_pid in
     '' | *[!0-9]*)
@@ -77,5 +92,12 @@ fi
 second_pid=$(tmux -L "$socket" show-option -pqv -t "$second_pane" @p10k_tmux_agent_pid)
 if [ -n "$second_pid" ]; then
   printf 'expected the untargeted pane to have no Claude process ID\n' >&2
+  exit 1
+fi
+
+second_name=$(tmux -L "$socket" show-option -pqv -t "$second_pane" \
+  @p10k_tmux_agent_name)
+if [ -n "$second_name" ]; then
+  printf 'expected the untargeted pane to have no Claude display name\n' >&2
   exit 1
 fi

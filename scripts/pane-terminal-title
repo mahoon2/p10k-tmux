@@ -1,0 +1,43 @@
+#!/bin/sh
+
+set -eu
+
+target_pane=${1:-}
+
+case $target_pane in
+  %*) ;;
+  *) exit 64 ;;
+esac
+
+agent_pid=$(tmux show-option -pqv -t "$target_pane" \
+  @p10k_tmux_agent_pid 2>/dev/null) || exit 0
+pane_pid=$(tmux display-message -p -t "$target_pane" \
+  "#{pane_pid}" 2>/dev/null) || exit 0
+
+agent_running=0
+case $agent_pid:$pane_pid in
+  *[!0-9:]* | :* | *: | "$pane_pid:$pane_pid") ;;
+  *)
+    if kill -0 "$agent_pid" 2>/dev/null; then
+      current_pid=$agent_pid
+      while [ "$current_pid" -gt 1 ]; do
+        parent_pid=$(ps -o ppid= -p "$current_pid" 2>/dev/null | tr -d ' ')
+        case $parent_pid in
+          '' | *[!0-9]*) break ;;
+        esac
+        if [ "$parent_pid" = "$pane_pid" ]; then
+          agent_running=1
+          break
+        fi
+        current_pid=$parent_pid
+      done
+    fi
+    ;;
+esac
+
+if [ "$agent_running" -eq 1 ]; then
+  tmux display-message -p -t "$target_pane" "#{pane_title}"
+else
+  tmux display-message -p -t "$target_pane" \
+    "#{?#{@p10k_tmux_terminal_title_fallback},#{E:@p10k_tmux_terminal_title_fallback},#{host_short}: #{b:pane_current_path}}"
+fi

@@ -56,6 +56,13 @@ if [ "$first_state" != "idle" ]; then
   exit 1
 fi
 
+first_name=$(tmux -L "$socket" show-option -pqv -t "$first_pane" \
+  @p10k_tmux_agent_name)
+if [ "$first_name" != "codex" ]; then
+  printf 'expected the targeted pane to persist the Codex display name\n' >&2
+  exit 1
+fi
+
 first_pid=$(tmux -L "$socket" show-option -pqv -t "$first_pane" @p10k_tmux_agent_pid)
 case $first_pid in
   '' | *[!0-9]*)
@@ -79,6 +86,13 @@ fi
 second_pid=$(tmux -L "$socket" show-option -pqv -t "$second_pane" @p10k_tmux_agent_pid)
 if [ -n "$second_pid" ]; then
   printf 'expected the untargeted pane to have no Codex process ID\n' >&2
+  exit 1
+fi
+
+second_name=$(tmux -L "$socket" show-option -pqv -t "$second_pane" \
+  @p10k_tmux_agent_name)
+if [ -n "$second_name" ]; then
+  printf 'expected the untargeted pane to have no Codex display name\n' >&2
   exit 1
 fi
 

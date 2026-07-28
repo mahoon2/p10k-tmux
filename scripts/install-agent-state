@@ -76,14 +76,16 @@ awk \
   -v attention="set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired|^[[]![]] (Claude|Codex)'" \
   -v idle="set -g @p10k_tmux_window_idle_pattern '^[[]○[]] (Claude|Codex)'" \
   -v working="set -g @p10k_tmux_window_working_pattern '^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]'" \
+  -v title_fallback='set -g @p10k_tmux_terminal_title_fallback "#{host_short}: #{b:pane_current_path}"' \
   -v set_titles='set -g set-titles on' \
-  -v title_format='set -g set-titles-string "#{pane_title}"' '
+  -v title_format='set -g set-titles-string "#(#{@p10k_tmux_plugin_dir}/scripts/pane-terminal-title #{pane_id})"' '
   function print_block() {
     print "# BEGIN p10k-tmux agent state"
     print window_text
     print attention
     print idle
     print working
+    print title_fallback
     print set_titles
     print title_format
     print "# END p10k-tmux agent state"
@@ -99,7 +101,7 @@ awk \
   managed {
     next
   }
-  /^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+@p10k_tmux_window_(text|attention_pattern|idle_pattern|working_pattern)[[:space:]]+/ {
+  /^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+@p10k_tmux_(window_(text|attention_pattern|idle_pattern|working_pattern)|agent_command_pattern|terminal_title_fallback)[[:space:]]+/ {
     next
   }
   !inserted && /^[[:space:]]*(run|run-shell)[[:space:]]+.*\/tpm\/tpm/ {
