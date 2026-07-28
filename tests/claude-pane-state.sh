@@ -3,16 +3,19 @@
 set -eu
 
 socket="p10k-claude-pane-state-$$"
+temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/p10k-claude-pane-state.XXXXXX")
+repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 cleanup() {
   tmux -L "$socket" kill-server >/dev/null 2>&1 || true
+  rm -rf "$temp_dir"
 }
 trap cleanup EXIT HUP INT TERM
 
 assert_title() {
   state=$1
   expected_title=$2
-  sequence=$(./scripts/claude-pane-state "$state" | perl -MJSON::PP -ne 'print JSON::PP::decode_json($_)->{terminalSequence}')
+  sequence=$("$repo_dir/scripts/claude-pane-state" "$state" | perl -MJSON::PP -ne 'binmode STDOUT, ":utf8"; print JSON::PP::decode_json($_)->{terminalSequence}')
   expected_sequence=$(printf '\033]2;%s\007' "$expected_title")
 
   if [ "$sequence" != "$expected_sequence" ]; then
@@ -21,9 +24,20 @@ assert_title() {
   fi
 }
 
-assert_title attention "Action Required"
-assert_title idle "✳ Claude ready"
-assert_title working "⠋ Claude working"
+mkdir -p "$temp_dir/plain-project"
+(
+  cd "$temp_dir/plain-project"
+  assert_title attention "[!] Claude | plain-project"
+  assert_title idle "[○] Claude | plain-project"
+  assert_title working "[-] Claude | plain-project"
+)
+
+git -C "$temp_dir" init -q title-project
+git -C "$temp_dir/title-project" symbolic-ref HEAD refs/heads/feat/title-test
+(
+  cd "$temp_dir/title-project"
+  assert_title idle "[○] Claude | title-project | feat/title-test"
+)
 
 if ./scripts/claude-pane-state invalid >/dev/null 2>&1; then
   printf 'expected an invalid Claude pane state to fail\n' >&2

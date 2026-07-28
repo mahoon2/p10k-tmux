@@ -1,0 +1,55 @@
+#!/bin/sh
+
+set -eu
+
+case ${1:-} in
+  Claude | Codex) agent=$1 ;;
+  *)
+    printf '%s\n' "usage: agent-terminal-title Claude|Codex attention|idle|working" >&2
+    exit 64
+    ;;
+esac
+
+case ${2:-} in
+  attention) marker='[!]' ;;
+  idle) marker='[○]' ;;
+  working) marker='[-]' ;;
+  *)
+    printf '%s\n' "usage: agent-terminal-title Claude|Codex attention|idle|working" >&2
+    exit 64
+    ;;
+esac
+
+working_dir=${PWD:-.}
+git_root=""
+branch=""
+
+if command -v git >/dev/null 2>&1; then
+  git_root=$(git -C "$working_dir" rev-parse --show-toplevel 2>/dev/null || true)
+  if [ -n "$git_root" ]; then
+    branch=$(git -C "$working_dir" symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+  fi
+fi
+
+if [ -n "$git_root" ]; then
+  project=${git_root##*/}
+else
+  project=${working_dir%/}
+  project=${project##*/}
+  if [ -z "$project" ]; then
+    project="/"
+  fi
+fi
+
+sanitize() {
+  LC_ALL=C tr -d '\001-\037\177' | sed 's/|/-/g'
+}
+
+project=$(printf '%s' "$project" | sanitize)
+branch=$(printf '%s' "$branch" | sanitize)
+
+if [ -n "$branch" ]; then
+  printf '%s %s | %s | %s\n' "$marker" "$agent" "$project" "$branch"
+else
+  printf '%s %s | %s\n' "$marker" "$agent" "$project"
+fi
