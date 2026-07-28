@@ -125,8 +125,8 @@ working spinner, while still letting current Codex activity replace a
 previously stored idle state immediately.
 
 ```tmux
-set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired'
-set -g @p10k_tmux_window_idle_pattern '^✳'
+set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired|^[[]![]] (Claude|Codex)'
+set -g @p10k_tmux_window_idle_pattern '^[[]○[]] (Claude|Codex)'
 set -g @p10k_tmux_window_working_pattern '^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]'
 ```
 
@@ -187,16 +187,19 @@ explicit decisions unambiguous:
 ```
 
 The helper stores the state on `TMUX_PANE` and returns an OSC 2 sequence using
-Claude Code's `terminalSequence` JSON field. Both updates are scoped to the
-pane where that Claude process is running. The pane-local state remains valid
-even if Claude later replaces the terminal title.
+Claude Code's `terminalSequence` JSON field. Titles use a shared
+`[state] Agent | project | branch` layout. The project is the Git repository
+name, falling back to the current directory, and the branch is omitted outside
+a Git worktree. Both updates are scoped to the pane where that Claude process
+is running. The pane-local state remains valid even if Claude later replaces
+the terminal title.
 
 ### Codex Turn Completion
 
 Codex sets action-required and working terminal titles, but a normally
 completed turn can return to a prompt-ready title without an idle marker. The
 included notifier bridge records that completion as pane-local idle state and
-also sets the same `✳` pane-title signal used by Claude Code.
+sets the unified `[○] Codex | project | branch` pane title.
 
 Configure the bridge in the user-level `~/.codex/config.toml`. Codex appends its
 notification JSON as the final argument:
@@ -205,6 +208,9 @@ notification JSON as the final argument:
 notify = [
   "/absolute/path/to/p10k-tmux/scripts/codex-turn-complete",
 ]
+
+[tui]
+terminal_title = ["spinner", "app-name", "project", "git-branch"]
 ```
 
 If another completion notifier is already configured, preserve it with
@@ -221,10 +227,22 @@ notify = [
 ```
 
 Inside tmux, the bridge uses `TMUX_PANE` to update only the Codex pane after a
-turn completes. It performs the state and title updates synchronously before
-running the downstream notifier. Outside tmux, it skips those updates while
-still running the downstream notifier. Codex's next live attention or working
-title takes priority over the stored idle state.
+turn completes. Its idle title uses the same `[state] Agent | project | branch`
+layout as Claude Code. It performs the state and title updates synchronously
+before running the downstream notifier. Outside tmux, it skips those updates
+while still running the downstream notifier. Codex's next live attention or
+working title takes priority over the stored idle state.
+
+To forward the active pane title to each attached terminal client, enable
+tmux's native title handling:
+
+```tmux
+set -g set-titles on
+set -g set-titles-string "#{pane_title}"
+```
+
+`set-titles-string` is evaluated in each client's active-pane context. It does
+not run a shared shell command or query an untargeted session.
 
 Example: use Catppuccin Mocha palette names to adjust the command indicator.
 
