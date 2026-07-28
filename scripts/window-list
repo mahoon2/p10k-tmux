@@ -50,7 +50,7 @@ else
 fi
 
 animation_tick=$(date +%s)
-window_format="#{window_index}	${window_text}	${attention_format}	${idle_format}	${working_format}	#{@p10k_tmux_agent_state}	#{@p10k_tmux_agent_pid}	#{window_active}	#{window_flags}"
+window_format="#{window_index}	${window_text}	${attention_format}	${idle_format}	${working_format}	#{@p10k_tmux_agent_state}	#{@p10k_tmux_agent_pid}	#{@p10k_tmux_agent_name}	#{window_active}	#{window_flags}"
 
 if [ -n "$target_session" ]; then
   tmux list-windows -t "$target_session" -F "$window_format"
@@ -104,17 +104,26 @@ function truncate_text(value) {
   working[NR] = $5
   agent_state[NR] = $6
   agent_pid[NR] = $7
-  active[NR] = $8
-  flags[NR] = $9
+  agent_name[NR] = $8
+  active[NR] = $9
+  flags[NR] = $10
 
   if (agent_state[NR] != "" &&
       (agent_pid[NR] !~ /^[0-9]+$/ ||
        system("kill -0 " agent_pid[NR] " 2>/dev/null") != 0)) {
     agent_state[NR] = ""
+    agent_name[NR] = ""
     attention[NR] = "0"
     idle[NR] = "0"
     working[NR] = "0"
   }
+
+  if (agent_state[NR] != "") {
+    if (agent_name[NR] == "claude" || agent_name[NR] == "codex") {
+      names[NR] = agent_name[NR]
+    }
+  }
+
 }
 
 END {

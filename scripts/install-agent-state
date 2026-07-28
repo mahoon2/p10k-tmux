@@ -73,15 +73,21 @@ fi
 
 awk \
   -v window_text='set -g @p10k_tmux_window_text "#{window_name}"' \
-  -v attention="set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired'" \
-  -v idle="set -g @p10k_tmux_window_idle_pattern '^✳'" \
-  -v working="set -g @p10k_tmux_window_working_pattern '^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]'" '
+  -v attention="set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired|^[[]![]] (Claude|Codex)'" \
+  -v idle="set -g @p10k_tmux_window_idle_pattern '^[[]○[]] (Claude|Codex)'" \
+  -v working="set -g @p10k_tmux_window_working_pattern '^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]'" \
+  -v title_fallback='set -g @p10k_tmux_terminal_title_fallback "#{host_short}: #{b:pane_current_path}"' \
+  -v set_titles='set -g set-titles on' \
+  -v title_format='set -g set-titles-string "#(#{@p10k_tmux_plugin_dir}/scripts/pane-terminal-title #{pane_id})"' '
   function print_block() {
     print "# BEGIN p10k-tmux agent state"
     print window_text
     print attention
     print idle
     print working
+    print title_fallback
+    print set_titles
+    print title_format
     print "# END p10k-tmux agent state"
   }
   /^# BEGIN p10k-tmux agent state$/ {
@@ -95,7 +101,7 @@ awk \
   managed {
     next
   }
-  /^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+@p10k_tmux_window_(text|attention_pattern|idle_pattern|working_pattern)[[:space:]]+/ {
+  /^[[:space:]]*set(-option)?[[:space:]]+-g[[:space:]]+@p10k_tmux_(window_(text|attention_pattern|idle_pattern|working_pattern)|agent_command_pattern|terminal_title_fallback)[[:space:]]+/ {
     next
   }
   !inserted && /^[[:space:]]*(run|run-shell)[[:space:]]+.*\/tpm\/tpm/ {
@@ -125,6 +131,11 @@ close $input;
 
 die "Claude Code settings must contain a JSON object\n"
   unless ref($settings) eq "HASH";
+
+$settings->{env} //= {};
+die "Claude Code env must be an object\n"
+  unless ref($settings->{env}) eq "HASH";
+$settings->{env}{CLAUDE_CODE_DISABLE_TERMINAL_TITLE} = "1";
 
 $settings->{hooks} //= {};
 die "Claude Code hooks must be an object\n"
@@ -283,6 +294,61 @@ else
   ' "$codex_work" >"$work_dir/codex.updated"
 fi
 mv "$work_dir/codex.updated" "$codex_work"
+
+if ! awk \
+  -v title='terminal_title = ["spinner", "app-name", "project", "git-branch"]' '
+  function emit_title() {
+    print title
+    emitted = 1
+  }
+  /^[[:space:]]*\[tui\][[:space:]]*$/ {
+    if (tui_count > 0) {
+      exit 65
+    }
+    tui_count++
+    in_tui = 1
+    print
+    next
+  }
+  /^[[:space:]]*\[[^]]+\][[:space:]]*$/ {
+    if (in_tui && !emitted) {
+      emit_title()
+    }
+    in_tui = 0
+    print
+    next
+  }
+  in_tui && /^[[:space:]]*terminal_title[[:space:]]*=/ {
+    if (title_count > 0 || $0 !~ /\[[^]]*\][[:space:]]*$/) {
+      exit 65
+    }
+    title_count++
+    if (!emitted) {
+      emit_title()
+    }
+    next
+  }
+  {
+    print
+  }
+  END {
+    if (tui_count == 0) {
+      if (NR > 0) {
+        print ""
+      }
+      print "[tui]"
+      emit_title()
+    } else if (in_tui && !emitted) {
+      emit_title()
+    }
+  }
+' "$codex_work" >"$work_dir/codex.titled"
+then
+  printf '%s\n' \
+    "install-agent-state: Codex config must have one [tui] table and a one-line terminal_title" >&2
+  exit 65
+fi
+mv "$work_dir/codex.titled" "$codex_work"
 
 changed=""
 install_config() {

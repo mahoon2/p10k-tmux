@@ -4,6 +4,7 @@ set -eu
 
 socket="p10k-codex-turn-complete-$$"
 temp_dir=$(mktemp -d "${TMPDIR:-/tmp}/p10k-codex-turn-complete.XXXXXX")
+repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 cleanup() {
   tmux -L "$socket" kill-server >/dev/null 2>&1 || true
@@ -26,21 +27,25 @@ second_pane=$(tmux -L "$socket" display-message -p -t alpha:1.2 "#{pane_id}")
 tmux -L "$socket" select-pane -t "$second_pane" -T "Other pane"
 socket_path=$(tmux -L "$socket" display-message -p "#{socket_path}")
 
-TMUX="$socket_path,0,0" \
-TMUX_PANE="$first_pane" \
-NOTIFIER_OUTPUT="$notifier_output" \
-  ./scripts/codex-turn-complete \
-    --chain "$fake_notifier" turn-ended '{"type":"agent-turn-complete"}'
+mkdir -p "$temp_dir/title-project"
+(
+  cd "$temp_dir/title-project"
+  TMUX="$socket_path,0,0" \
+  TMUX_PANE="$first_pane" \
+  NOTIFIER_OUTPUT="$notifier_output" \
+    "$repo_dir/scripts/codex-turn-complete" \
+      --chain "$fake_notifier" turn-ended '{"type":"agent-turn-complete"}'
+)
 
 attempt=0
 first_title=$(tmux -L "$socket" display-message -p -t "$first_pane" "#{pane_title}")
-while [ "$first_title" != "✳ Codex ready" ] && [ "$attempt" -lt 4 ]; do
+while [ "$first_title" != "[○] Codex | title-project" ] && [ "$attempt" -lt 4 ]; do
   sleep 1
   first_title=$(tmux -L "$socket" display-message -p -t "$first_pane" "#{pane_title}")
   attempt=$((attempt + 1))
 done
 
-if [ "$first_title" != "✳ Codex ready" ]; then
+if [ "$first_title" != "[○] Codex | title-project" ]; then
   printf 'expected the targeted pane to receive the ready title\n' >&2
   exit 1
 fi
@@ -48,6 +53,13 @@ fi
 first_state=$(tmux -L "$socket" show-option -pqv -t "$first_pane" @p10k_tmux_agent_state)
 if [ "$first_state" != "idle" ]; then
   printf 'expected the targeted pane to persist the idle state\n' >&2
+  exit 1
+fi
+
+first_name=$(tmux -L "$socket" show-option -pqv -t "$first_pane" \
+  @p10k_tmux_agent_name)
+if [ "$first_name" != "codex" ]; then
+  printf 'expected the targeted pane to persist the Codex display name\n' >&2
   exit 1
 fi
 
@@ -74,6 +86,13 @@ fi
 second_pid=$(tmux -L "$socket" show-option -pqv -t "$second_pane" @p10k_tmux_agent_pid)
 if [ -n "$second_pid" ]; then
   printf 'expected the untargeted pane to have no Codex process ID\n' >&2
+  exit 1
+fi
+
+second_name=$(tmux -L "$socket" show-option -pqv -t "$second_pane" \
+  @p10k_tmux_agent_name)
+if [ -n "$second_name" ]; then
+  printf 'expected the untargeted pane to have no Codex display name\n' >&2
   exit 1
 fi
 

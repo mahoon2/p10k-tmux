@@ -113,10 +113,13 @@ Attention alternates between `[.]` and `[!]`, idle displays `[○]`, and working
 cycles through `[\]`, `[|]`, `[/]`, and `[-]` on the one-second status refresh.
 The bundled Claude Code and Codex helpers also persist the current state in the
 pane-local `@p10k_tmux_agent_state` option. They bind it to the agent process
-using `@p10k_tmux_agent_pid`. This state survives application title changes,
-cannot leak into another pane or session, and disappears from the renderer as
-soon as the agent process exits after commands such as `/quit`. A stale matching
-pane title is suppressed at the same time.
+using `@p10k_tmux_agent_pid` and store the portable lowercase agent label in
+`@p10k_tmux_agent_name`. While that process is alive, the window list displays
+`claude` or `codex` instead of platform-specific launcher names such as `node`
+or `2.1.220`. This state survives application title changes, cannot leak into
+another pane or session, and disappears from the renderer as soon as the agent
+process exits after commands such as `/quit`. The original tmux window label
+then returns, and a stale matching pane title is suppressed at the same time.
 
 A live attention title has the highest priority, followed by stored attention,
 a live working title, stored working, stored idle, and a live idle title. This
@@ -125,8 +128,8 @@ working spinner, while still letting current Codex activity replace a
 previously stored idle state immediately.
 
 ```tmux
-set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired'
-set -g @p10k_tmux_window_idle_pattern '^✳'
+set -g @p10k_tmux_window_attention_pattern 'Action [Rr]equired|^[[]![]] (Claude|Codex)'
+set -g @p10k_tmux_window_idle_pattern '^[[]○[]] (Claude|Codex)'
 set -g @p10k_tmux_window_working_pattern '^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]'
 ```
 
@@ -150,6 +153,9 @@ explicit decisions unambiguous:
 
 ```json
 {
+  "env": {
+    "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"
+  },
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -187,16 +193,21 @@ explicit decisions unambiguous:
 ```
 
 The helper stores the state on `TMUX_PANE` and returns an OSC 2 sequence using
-Claude Code's `terminalSequence` JSON field. Both updates are scoped to the
-pane where that Claude process is running. The pane-local state remains valid
-even if Claude later replaces the terminal title.
+Claude Code's `terminalSequence` JSON field. Titles use a shared
+`[state] Agent | project | branch` layout. The project is the Git repository
+name, falling back to the current directory, and the branch is omitted outside
+a Git worktree. `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` prevents Claude Code's
+automatic context title from replacing the hook-provided state title. Both
+updates are scoped to the pane where that Claude process is running. The
+pane-local state remains valid even if another application replaces the
+terminal title.
 
 ### Codex Turn Completion
 
 Codex sets action-required and working terminal titles, but a normally
 completed turn can return to a prompt-ready title without an idle marker. The
 included notifier bridge records that completion as pane-local idle state and
-also sets the same `✳` pane-title signal used by Claude Code.
+sets the unified `[○] Codex | project | branch` pane title.
 
 Configure the bridge in the user-level `~/.codex/config.toml`. Codex appends its
 notification JSON as the final argument:
@@ -205,6 +216,9 @@ notification JSON as the final argument:
 notify = [
   "/absolute/path/to/p10k-tmux/scripts/codex-turn-complete",
 ]
+
+[tui]
+terminal_title = ["spinner", "app-name", "project", "git-branch"]
 ```
 
 If another completion notifier is already configured, preserve it with
@@ -221,10 +235,28 @@ notify = [
 ```
 
 Inside tmux, the bridge uses `TMUX_PANE` to update only the Codex pane after a
-turn completes. It performs the state and title updates synchronously before
-running the downstream notifier. Outside tmux, it skips those updates while
-still running the downstream notifier. Codex's next live attention or working
-title takes priority over the stored idle state.
+turn completes. Its idle title uses the same `[state] Agent | project | branch`
+layout as Claude Code. It performs the state and title updates synchronously
+before running the downstream notifier. Outside tmux, it skips those updates
+while still running the downstream notifier. Codex's next live attention or
+working title takes priority over the stored idle state.
+
+To forward the active pane title only while Claude Code or Codex controls the
+pane, configure tmux's native title handling:
+
+```tmux
+set -g @p10k_tmux_terminal_title_fallback "#{host_short}: #{b:pane_current_path}"
+set -g set-titles on
+set -g set-titles-string "#(#{@p10k_tmux_plugin_dir}/scripts/pane-terminal-title #{pane_id})"
+```
+
+The helper receives the exact active pane ID and verifies that the pane-local
+agent PID is both alive and descended from that pane's shell. It therefore works
+with npm launchers such as `node`, versioned executables, and ordinary
+`claude`/`codex` command names on macOS and Linux. When the agent exits, it
+exposes the configurable host-and-directory fallback instead of the stale pane
+title. Explicit pane targeting prevents the command result from leaking across
+clients attached to different sessions.
 
 Example: use Catppuccin Mocha palette names to adjust the command indicator.
 

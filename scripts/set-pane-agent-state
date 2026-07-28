@@ -5,6 +5,7 @@ set -eu
 target_pane=${1:-}
 state=${2:-}
 start_pid=${3:-}
+agent_name=${4:-}
 
 case $state in
   attention | idle | working) ;;
@@ -13,6 +14,11 @@ esac
 
 case $start_pid in
   '' | *[!0-9]*) exit 64 ;;
+esac
+
+case $agent_name in
+  '' | claude | codex) ;;
+  *) exit 64 ;;
 esac
 
 pane_pid=$(tmux display-message -p -t "$target_pane" "#{pane_pid}" 2>/dev/null) || exit 0
@@ -43,3 +49,8 @@ fi
 
 tmux set-option -p -t "$target_pane" @p10k_tmux_agent_state "$state"
 tmux set-option -p -t "$target_pane" @p10k_tmux_agent_pid "$agent_pid"
+if [ -n "$agent_name" ]; then
+  tmux set-option -p -t "$target_pane" @p10k_tmux_agent_name "$agent_name"
+else
+  tmux set-option -pu -t "$target_pane" @p10k_tmux_agent_name
+fi
