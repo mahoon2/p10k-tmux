@@ -150,6 +150,9 @@ explicit decisions unambiguous:
 
 ```json
 {
+  "env": {
+    "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"
+  },
   "hooks": {
     "UserPromptSubmit": [
       {
@@ -190,9 +193,11 @@ The helper stores the state on `TMUX_PANE` and returns an OSC 2 sequence using
 Claude Code's `terminalSequence` JSON field. Titles use a shared
 `[state] Agent | project | branch` layout. The project is the Git repository
 name, falling back to the current directory, and the branch is omitted outside
-a Git worktree. Both updates are scoped to the pane where that Claude process
-is running. The pane-local state remains valid even if Claude later replaces
-the terminal title.
+a Git worktree. `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` prevents Claude Code's
+automatic context title from replacing the hook-provided state title. Both
+updates are scoped to the pane where that Claude process is running. The
+pane-local state remains valid even if another application replaces the
+terminal title.
 
 ### Codex Turn Completion
 

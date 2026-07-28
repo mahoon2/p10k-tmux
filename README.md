@@ -49,11 +49,13 @@ tmux window names, run the installer from the TPM checkout:
 The installer updates `~/.tmux.conf`, merges the required hooks into
 `~/.claude/settings.json`, and configures `~/.codex/config.toml`. It gives both
 agents a `[state] Agent | project | branch` terminal title and enables tmux to
-forward the active pane title to each terminal client. Existing Claude Code
-hooks are preserved. If Codex already has a completion notifier, the installer
-keeps it through the notifier bridge's `--chain` option. Running the installer
-again is safe. The shell installer works on macOS and Linux, including Ubuntu,
-using Perl's core `JSON::PP` module for JSON merging.
+forward the active pane title to each terminal client. It disables Claude
+Code's automatic context titles so they cannot overwrite the hook-provided
+state title. Existing Claude Code hooks and environment variables are
+preserved. If Codex already has a completion notifier, the installer keeps it
+through the notifier bridge's `--chain` option. Running the installer again is
+safe. The shell installer works on macOS and Linux, including Ubuntu, using
+Perl's core `JSON::PP` module for JSON merging.
 
 Reload tmux after installation, then restart Claude Code and Codex inside tmux:
 

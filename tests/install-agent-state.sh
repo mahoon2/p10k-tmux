@@ -19,6 +19,10 @@ printf '%s\n' \
 
 printf '%s\n' \
   '{' \
+  '  "env": {' \
+  '    "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "0",' \
+  '    "PRESERVED_VARIABLE": "yes"' \
+  '  },' \
   '  "hooks": {' \
   '    "Stop": [{"hooks": [{"type": "command", "command": "/existing/stop"}]}]' \
   '  },' \
@@ -43,6 +47,10 @@ open my $input, "<:raw", $path or die "$path: $!\n";
 my $settings = decode_json(<$input>);
 
 die "custom setting was not preserved\n" unless $settings->{custom};
+die "existing Claude environment variable was not preserved\n"
+  unless $settings->{env}{PRESERVED_VARIABLE} eq "yes";
+die "automatic Claude terminal titles were not disabled\n"
+  unless $settings->{env}{CLAUDE_CODE_DISABLE_TERMINAL_TITLE} eq "1";
 die "existing Stop hook was not preserved\n"
   unless @{$settings->{hooks}{Stop}} == 2;
 

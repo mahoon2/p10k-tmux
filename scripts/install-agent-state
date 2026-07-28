@@ -130,6 +130,11 @@ close $input;
 die "Claude Code settings must contain a JSON object\n"
   unless ref($settings) eq "HASH";
 
+$settings->{env} //= {};
+die "Claude Code env must be an object\n"
+  unless ref($settings->{env}) eq "HASH";
+$settings->{env}{CLAUDE_CODE_DISABLE_TERMINAL_TITLE} = "1";
+
 $settings->{hooks} //= {};
 die "Claude Code hooks must be an object\n"
   unless ref($settings->{hooks}) eq "HASH";
