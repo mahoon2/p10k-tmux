@@ -113,10 +113,13 @@ Attention alternates between `[.]` and `[!]`, idle displays `[○]`, and working
 cycles through `[\]`, `[|]`, `[/]`, and `[-]` on the one-second status refresh.
 The bundled Claude Code and Codex helpers also persist the current state in the
 pane-local `@p10k_tmux_agent_state` option. They bind it to the agent process
-using `@p10k_tmux_agent_pid`. This state survives application title changes,
-cannot leak into another pane or session, and disappears from the renderer as
-soon as the agent process exits after commands such as `/quit`. A stale matching
-pane title is suppressed at the same time.
+using `@p10k_tmux_agent_pid` and store the portable lowercase agent label in
+`@p10k_tmux_agent_name`. While that process is alive, the window list displays
+`claude` or `codex` instead of platform-specific launcher names such as `node`
+or `2.1.220`. This state survives application title changes, cannot leak into
+another pane or session, and disappears from the renderer as soon as the agent
+process exits after commands such as `/quit`. The original tmux window label
+then returns, and a stale matching pane title is suppressed at the same time.
 
 A live attention title has the highest priority, followed by stored attention,
 a live working title, stored working, stored idle, and a live idle title. This
@@ -238,16 +241,22 @@ before running the downstream notifier. Outside tmux, it skips those updates
 while still running the downstream notifier. Codex's next live attention or
 working title takes priority over the stored idle state.
 
-To forward the active pane title to each attached terminal client, enable
-tmux's native title handling:
+To forward the active pane title only while Claude Code or Codex controls the
+pane, configure tmux's native title handling:
 
 ```tmux
+set -g @p10k_tmux_terminal_title_fallback "#{host_short}: #{b:pane_current_path}"
 set -g set-titles on
-set -g set-titles-string "#{pane_title}"
+set -g set-titles-string "#(#{@p10k_tmux_plugin_dir}/scripts/pane-terminal-title #{pane_id})"
 ```
 
-`set-titles-string` is evaluated in each client's active-pane context. It does
-not run a shared shell command or query an untargeted session.
+The helper receives the exact active pane ID and verifies that the pane-local
+agent PID is both alive and descended from that pane's shell. It therefore works
+with npm launchers such as `node`, versioned executables, and ordinary
+`claude`/`codex` command names on macOS and Linux. When the agent exits, it
+exposes the configurable host-and-directory fallback instead of the stale pane
+title. Explicit pane targeting prevents the command result from leaking across
+clients attached to different sessions.
 
 Example: use Catppuccin Mocha palette names to adjust the command indicator.
 

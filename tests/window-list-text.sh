@@ -148,6 +148,18 @@ case $rendered in
     ;;
 esac
 
+tmux -L "$socket" set-option -p -t alpha:1.1 @p10k_tmux_agent_name codex
+rendered=$(TMUX="$socket_path,0,0" ./scripts/window-list 0 alpha)
+case $rendered in
+  *"1: codex [○]"*) ;;
+  *)
+    printf 'expected a live agent display name to replace the launcher name\n' >&2
+    printf '%s\n' "$rendered" >&2
+    exit 1
+    ;;
+esac
+tmux -L "$socket" set-option -pu -t alpha:1.1 @p10k_tmux_agent_name
+
 tmux -L "$socket" select-pane -t alpha:1.1 -T "Action Required"
 rendered=$(TMUX="$socket_path,0,0" ./scripts/window-list 0 alpha)
 case $rendered in

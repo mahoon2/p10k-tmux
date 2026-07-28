@@ -14,7 +14,7 @@ trap cleanup EXIT HUP INT TERM
 fake_agent="$temp_dir/fake-agent"
 printf '%s\n' \
   '#!/bin/sh' \
-  '"$STATE_HELPER" "$TMUX_PANE" idle "$$"' \
+  '"$STATE_HELPER" "$TMUX_PANE" idle "$$" codex' \
   'while :; do sleep 1; done' >"$fake_agent"
 chmod +x "$fake_agent"
 
@@ -45,7 +45,7 @@ esac
 
 rendered=$(TMUX="$socket_path,0,0" ./scripts/window-list 0 alpha)
 case $rendered in
-  *"1: Agent [○]"*) ;;
+  *"1: codex [○]"*) ;;
   *)
     printf 'expected the running fake agent to show its idle marker\n' >&2
     printf '%s\n' "$rendered" >&2
@@ -72,8 +72,14 @@ fi
 
 rendered=$(TMUX="$socket_path,0,0" ./scripts/window-list 0 alpha)
 case $rendered in
-  *"1: Agent ["*)
+  *"1: codex"* | *"1: Agent ["*)
     printf 'expected the marker to disappear after the agent exits\n' >&2
+    printf '%s\n' "$rendered" >&2
+    exit 1
+    ;;
+  *"1: Agent"*) ;;
+  *)
+    printf 'expected the original window name after the agent exits\n' >&2
     printf '%s\n' "$rendered" >&2
     exit 1
     ;;
