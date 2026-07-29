@@ -26,6 +26,7 @@ codex_helper="$plugin_dir/scripts/codex-turn-complete"
 tmux_path="$home_dir/.tmux.conf"
 claude_path="$home_dir/.claude/settings.json"
 codex_path="$home_dir/.codex/config.toml"
+codex_hooks_path="$home_dir/.codex/hooks.json"
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/p10k-agent-state-install.XXXXXX")
 
 cleanup() {
@@ -36,6 +37,7 @@ trap cleanup EXIT HUP INT TERM
 tmux_work="$work_dir/tmux.conf"
 claude_work="$work_dir/claude.json"
 codex_work="$work_dir/codex.toml"
+codex_hooks_work="$work_dir/codex-hooks.json"
 
 if [ ! -f "$tmux_path" ]; then
   printf '%s\n' "install-agent-state: $tmux_path does not exist" >&2
@@ -53,6 +55,12 @@ if [ -f "$codex_path" ]; then
   cp "$codex_path" "$codex_work"
 else
   : >"$codex_work"
+fi
+
+if [ -f "$codex_hooks_path" ]; then
+  cp "$codex_hooks_path" "$codex_hooks_work"
+else
+  printf '%s\n' '{}' >"$codex_hooks_work"
 fi
 
 if ! grep -Eq \
@@ -142,6 +150,7 @@ die "Claude Code hooks must be an object\n"
   unless ref($settings->{hooks}) eq "HASH";
 
 my @specs = (
+  ["SessionStart", "startup|resume|clear", "idle"],
   ["UserPromptSubmit", undef, "working"],
   ["Stop", undef, "idle"],
   ["Notification", "permission_prompt|elicitation_dialog", "attention"],
@@ -187,6 +196,63 @@ then
   exit 65
 fi
 mv "$work_dir/claude.updated" "$claude_work"
+
+if ! perl -MJSON::PP -0777 - "$codex_hooks_work" "$codex_helper" \
+  >"$work_dir/codex-hooks.updated" <<'PERL'
+use strict;
+use warnings;
+
+my ($path, $helper) = @ARGV;
+open my $input, "<:raw", $path or die "$path: $!\n";
+my $settings = decode_json(<$input>);
+close $input;
+
+die "Codex hooks must contain a JSON object\n"
+  unless ref($settings) eq "HASH";
+
+$settings->{hooks} //= {};
+die "Codex hooks field must be an object\n"
+  unless ref($settings->{hooks}) eq "HASH";
+
+my $event = "SessionStart";
+my $matcher = "startup|resume|clear";
+my $command = $helper;
+$settings->{hooks}{$event} //= [];
+my $groups = $settings->{hooks}{$event};
+die "Codex $event hooks must be an array\n"
+  unless ref($groups) eq "ARRAY";
+
+my $updated = 0;
+for my $group (@$groups) {
+  next unless ref($group) eq "HASH";
+  my $commands = $group->{hooks};
+  next unless ref($commands) eq "ARRAY";
+  for my $hook (@$commands) {
+    next unless ref($hook) eq "HASH";
+    next unless defined($hook->{command});
+    if ($hook->{command} =~ m{(?:^|/)codex-turn-complete\s*$}) {
+      $hook->{type} = "command";
+      $hook->{command} = $command;
+      $group->{matcher} = $matcher;
+      $updated = 1;
+    }
+  }
+}
+
+if (!$updated) {
+  push @$groups, {
+    matcher => $matcher,
+    hooks => [{type => "command", command => $command}],
+  };
+}
+
+print JSON::PP->new->utf8->pretty->canonical->encode($settings);
+PERL
+then
+  printf '%s\n' "install-agent-state: invalid Codex hooks in $codex_hooks_path" >&2
+  exit 65
+fi
+mv "$work_dir/codex-hooks.updated" "$codex_hooks_work"
 
 toml_quote() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
@@ -366,6 +432,7 @@ install_config() {
 install_config "$tmux_work" "$tmux_path"
 install_config "$claude_work" "$claude_path"
 install_config "$codex_work" "$codex_path"
+install_config "$codex_hooks_work" "$codex_hooks_path"
 
 if [ -n "$changed" ]; then
   printf '%s\n' "Updated:"
@@ -373,4 +440,4 @@ if [ -n "$changed" ]; then
 else
   printf '%s\n' "Agent-state integration is already configured."
 fi
-printf '%s\n' "Reload tmux, then restart Claude Code and Codex inside tmux."
+printf '%s\n' "Reload tmux, restart Claude Code and Codex inside tmux, then review Codex hook trust with /hooks."

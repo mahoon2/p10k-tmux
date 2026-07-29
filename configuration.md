@@ -157,6 +157,17 @@ explicit decisions unambiguous:
     "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/p10k-tmux/scripts/claude-pane-state idle"
+          }
+        ]
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [
@@ -191,6 +202,10 @@ explicit decisions unambiguous:
   }
 }
 ```
+
+The `SessionStart` matcher initializes new, resumed, and cleared sessions as
+idle before the first prompt. It deliberately excludes `compact`, because
+compaction can happen while Claude is still working.
 
 The helper stores the state on `TMUX_PANE` and returns an OSC 2 sequence using
 Claude Code's `terminalSequence` JSON field. Titles use a shared
@@ -257,6 +272,31 @@ with npm launchers such as `node`, versioned executables, and ordinary
 exposes the configurable host-and-directory fallback instead of the stale pane
 title. Explicit pane targeting prevents the command result from leaking across
 clients attached to different sessions.
+
+To initialize the same idle state as soon as Codex starts, add a user-level
+`~/.codex/hooks.json` entry:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/p10k-tmux/scripts/codex-turn-complete"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+This matcher also excludes `compact` so an in-progress turn is not reset to
+idle. After changing user-level Codex hooks, restart Codex and use `/hooks` to
+review and trust the new hook.
 
 Example: use Catppuccin Mocha palette names to adjust the command indicator.
 

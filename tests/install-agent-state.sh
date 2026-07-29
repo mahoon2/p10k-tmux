@@ -37,6 +37,15 @@ printf '%s\n' \
   '[tui]' \
   'terminal_title = ["spinner", "project"]' >"$temp_dir/.codex/config.toml"
 
+printf '%s\n' \
+  '{' \
+  '  "description": "existing hooks",' \
+  '  "hooks": {' \
+  '    "SessionStart": [{"matcher": "compact", "hooks": [{"type": "command", "command": "/existing/compact"}]}],' \
+  '    "Stop": [{"hooks": [{"type": "command", "command": "/existing/codex-stop"}]}]' \
+  '  }' \
+  '}' >"$temp_dir/.codex/hooks.json"
+
 ./scripts/install-agent-state --home "$temp_dir" >/dev/null
 
 perl -MJSON::PP -0777 - "$temp_dir/.claude/settings.json" <<'PERL'
@@ -56,6 +65,7 @@ die "existing Stop hook was not preserved\n"
   unless @{$settings->{hooks}{Stop}} == 2;
 
 my %expected = (
+  SessionStart => "idle",
   UserPromptSubmit => "working",
   Stop => "idle",
   Notification => "attention",
@@ -72,6 +82,41 @@ for my $event (keys %expected) {
   }
   die "missing Claude $state hook\n" unless $found;
 }
+
+my ($session_group) = grep {
+  ($_->{matcher} // "") eq "startup|resume|clear"
+} @{$settings->{hooks}{SessionStart}};
+die "Claude SessionStart must exclude compact\n" unless $session_group;
+PERL
+
+perl -MJSON::PP -0777 - "$temp_dir/.codex/hooks.json" <<'PERL'
+use strict;
+use warnings;
+
+my $path = shift;
+open my $input, "<:raw", $path or die "$path: $!\n";
+my $settings = decode_json(<$input>);
+
+die "Codex hooks description was not preserved\n"
+  unless $settings->{description} eq "existing hooks";
+die "existing Codex Stop hook was not preserved\n"
+  unless @{$settings->{hooks}{Stop}} == 1;
+die "existing Codex compact hook was not preserved\n"
+  unless @{$settings->{hooks}{SessionStart}} == 2;
+
+my ($session_group) = grep {
+  ($_->{matcher} // "") eq "startup|resume|clear"
+} @{$settings->{hooks}{SessionStart}};
+die "missing Codex SessionStart hook\n" unless $session_group;
+die "Codex SessionStart must exclude compact\n"
+  if $session_group->{matcher} =~ /compact/;
+
+my $found = 0;
+for my $hook (@{$session_group->{hooks}}) {
+  $found = 1
+    if $hook->{command} =~ m{/scripts/codex-turn-complete$};
+}
+die "missing Codex startup idle helper\n" unless $found;
 PERL
 
 grep -F '/scripts/codex-turn-complete",' "$temp_dir/.codex/config.toml" >/dev/null
@@ -109,10 +154,12 @@ grep -F "set -g @p10k_tmux_window_idle_pattern '^[[]○[]] (Claude|Codex)'" \
 cp "$temp_dir/.tmux.conf" "$temp_dir/tmux.before"
 cp "$temp_dir/.claude/settings.json" "$temp_dir/claude.before"
 cp "$temp_dir/.codex/config.toml" "$temp_dir/codex.before"
+cp "$temp_dir/.codex/hooks.json" "$temp_dir/codex-hooks.before"
 ./scripts/install-agent-state --home "$temp_dir" >/dev/null
 cmp "$temp_dir/tmux.before" "$temp_dir/.tmux.conf"
 cmp "$temp_dir/claude.before" "$temp_dir/.claude/settings.json"
 cmp "$temp_dir/codex.before" "$temp_dir/.codex/config.toml"
+cmp "$temp_dir/codex-hooks.before" "$temp_dir/.codex/hooks.json"
 
 invalid_home="$temp_dir/invalid"
 mkdir -p "$invalid_home/.claude" "$invalid_home/.codex"
@@ -162,3 +209,22 @@ if ./scripts/install-agent-state --home "$multiline_home" >/dev/null 2>&1; then
   exit 1
 fi
 cmp "$multiline_home/codex.before" "$multiline_home/.codex/config.toml"
+
+invalid_hooks_home="$temp_dir/invalid-hooks"
+mkdir -p "$invalid_hooks_home/.claude" "$invalid_hooks_home/.codex"
+printf '%s\n' '{}' >"$invalid_hooks_home/.claude/settings.json"
+printf '%s\n' 'model = "gpt-test"' >"$invalid_hooks_home/.codex/config.toml"
+printf '%s\n' '{invalid' >"$invalid_hooks_home/.codex/hooks.json"
+printf '%s\n' \
+  "set -g @plugin 'mahoon2/p10k-tmux'" \
+  "run '~/.tmux/plugins/tpm/tpm'" >"$invalid_hooks_home/.tmux.conf"
+
+if ./scripts/install-agent-state --home "$invalid_hooks_home" >/dev/null 2>&1; then
+  printf 'expected invalid Codex hooks to fail installation\n' >&2
+  exit 1
+fi
+
+if [ "$(cat "$invalid_hooks_home/.claude/settings.json")" != "{}" ]; then
+  printf 'expected invalid Codex hooks not to modify Claude settings\n' >&2
+  exit 1
+fi
